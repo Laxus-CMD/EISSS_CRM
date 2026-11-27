@@ -10,10 +10,12 @@ Rules that hold for every slice:
 
 ## Phase 3: Accounting
 
-- [ ] 3.0 Review and commit Codex's work: the CRM fixes first, then the ledger, documents and reports.
-- [ ] 3.1 Mount the chart of accounts, tax rate and report routes. Add the Config and Reports screens to Accounting. Let a finance approver add the next period.
-- [ ] 3.2 Posting mappings per entity, as editable settings: document kind to debit and credit accounts. A document builds its journal from the mapping. A missing mapping is rejected before a number is allocated. Tax is worked out from the rate in effect on the document date.
-- [ ] 3.3 Documents screen in Accounting: invoices (from a customer or a deal), receipts, bills, expenses and bill payments. Approve, post and void. A voided document keeps its number.
+PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres://postgres@localhost:55432/postgres npm run test:pg`.
+
+- [x] 3.0 Review and commit Codex's work: the CRM fixes first, then the ledger, documents and reports.
+- [ ] 3.1 Mount the chart of accounts, tax rate and report routes. Add the Config and Reports screens to Accounting. Let a finance approver add the next period. Before mounting config: a tax rate in use is never edited in place (a change is a new dated row), an account with posted lines keeps its code and classification, and config audits record before and after values.
+- [ ] 3.2 Posting mappings per entity, as editable settings: document kind to debit and credit accounts. A document builds its journal from the mapping. A missing mapping is rejected before a number is allocated. Tax is worked out from the rate in effect on the document date; the client never sends a tax amount. Accounting checks the customer and deal through CRM server functions, not CRM tables.
+- [ ] 3.3 Documents screen in Accounting: invoices (from a customer or a deal), receipts, bills, expenses and bill payments. Approve, post and void. A voided document keeps its number and shows as Voided. Mount the documents API again here. Document audits record the number, journal and IP. isSample comes from the entity. The document list is paged.
 - [ ] 3.4 Receivables and payables aging from posted documents and their settlements. Every report has a table view.
 - [ ] 3.5 Customer 360 shows invoices, payments and balance. Sales reps see invoice status for their own accounts. Overview shows collections and bills due, grouped by due date.
 - [ ] 3.6 Structured invoice export, labeled as not the official tax office format until confirmed. Exports are audited.
@@ -45,6 +47,8 @@ Rules that hold for every slice:
 The parallel run itself and the switch are the owner's job. They need real data.
 
 ## Open questions for the owner and accountant
+
+- Whether manual journals need a second approver, like bills and payments.
 
 - Chart of accounts and which account each document kind posts to.
 - Which tax rates apply, from which dates, and how tax is rounded (per line or per document).
