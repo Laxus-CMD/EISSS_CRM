@@ -41,12 +41,12 @@ export function Dialog({ title, onClose, children, variant = 'modal', wide = fal
           'relative max-h-full overflow-y-auto border border-line bg-surface p-6 shadow-pop outline-none dark:border-line-strong',
           drawer
             ? 'h-full w-full max-w-[420px] animate-[slide-in_260ms_var(--ease-apple)] rounded-l-3xl max-sm:rounded-none'
-            : 'w-full animate-[pop-in_220ms_var(--ease-apple)] rounded-2xl',
+            : 'w-full animate-[pop-in_220ms_var(--ease-apple)] rounded-xl',
           !drawer && (wide ? 'max-w-[640px]' : 'max-w-[480px]'),
         )}
       >
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 id={titleId} className="text-[19px] font-semibold tracking-[-0.015em]">
+          <h2 id={titleId} className="text-[17px] font-semibold tracking-[-0.015em]">
             {title}
           </h2>
           <IconButton label="Close" onClick={onClose} className="bg-fill">

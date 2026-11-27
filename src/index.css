@@ -21,7 +21,8 @@
   --color-surface: var(--bg-surface);
   --color-raised: var(--bg-surface);
   --color-thumb: var(--bg-surface);
-  --color-sidebar: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+  /* The sidebar is near-black in every theme and mode. Its own tokens are set on .side below. */
+  --color-sidebar: #0c0c0e;
 
   /* Neutral fills for hovers, tracks and wells */
   --color-fill: var(--bg-subtle);
@@ -237,4 +238,75 @@ body {
 /* Money and counts line up in columns. */
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The sidebar (and the phone header and tab bar) stay near-black in every theme, so the app reads
+ * as one operations console. Inside .side every semantic token points at a dark set, so shared
+ * components (search, segmented controls, dialogs opened from here) stay readable on it.
+ */
+.side {
+  color-scheme: dark;
+  --color-canvas: #0c0c0e;
+  --color-surface: #161618;
+  --color-raised: #1c1c1f;
+  --color-thumb: #2a2a2f;
+  --color-fill: #17171a;
+  --color-fill-strong: #222226;
+  --color-line: #222226;
+  --color-line-strong: #34343a;
+  --color-ink: #ededef;
+  --color-muted: #a1a1aa;
+  --color-faint: #8b8b94;
+  --color-accent: #b9ccff;
+  --color-accent-fill: #ededef;
+  --color-accent-hover: #d4d4d8;
+  --color-on-accent: #111113;
+  --color-good: #30d158;
+  --color-warn: #ff9f0a;
+  --color-bad: #ff5c52;
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
+  background: var(--color-sidebar);
+  color: var(--color-ink);
+}
+
+/* Data tables: quiet uppercase headers, compact rows, a hover that does not shout. */
+.dt {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+.dt th {
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dt td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: middle;
+}
+.dt tr:last-child td {
+  border-bottom: 0;
+}
+.dt tbody tr:hover td {
+  background: color-mix(in srgb, var(--color-fill) 60%, transparent);
+}
+.dt th:first-child,
+.dt td:first-child {
+  padding-left: 0;
+}
+.dt th:last-child,
+.dt td:last-child {
+  padding-right: 0;
+}
+.dt .r {
+  text-align: right;
 }

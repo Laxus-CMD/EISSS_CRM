@@ -79,7 +79,7 @@ export function Popover({
       style={{ visibility: 'hidden' }}
       className={cn(
         // Never taller than the window: a long list scrolls inside, so its last action stays reachable.
-        'fixed top-0 left-0 z-40 max-h-[calc(100dvh-1.5rem)] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-raised p-4 text-ink shadow-pop outline-none motion-safe:animate-[pop-in_160ms_var(--ease-apple)] dark:border-line-strong',
+        'fixed top-0 left-0 z-40 max-h-[calc(100dvh-1.5rem)] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-line bg-raised p-4 text-ink shadow-pop outline-none motion-safe:animate-[pop-in_160ms_var(--ease-apple)] dark:border-line-strong',
         className,
       )}
     >

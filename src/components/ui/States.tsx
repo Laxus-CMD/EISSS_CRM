@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
  */
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-dashed border-line-strong px-4 py-4" data-state="empty">
+    <div className="flex items-start gap-3 rounded-lg border border-dashed border-line-strong px-3.5 py-3 text-[13px]" data-state="empty">
       <Inbox className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
       <div>
         <p className="font-medium">{title}</p>
@@ -20,7 +20,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-start gap-3 rounded-xl border border-bad/40 bg-bad/5 px-4 py-4" data-state="error">
+    <div role="alert" className="flex flex-wrap items-start gap-3 rounded-lg border border-bad/40 bg-bad/5 px-3.5 py-3 text-[13px]" data-state="error">
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden="true" />
       <div className="min-w-48 flex-1">
         <p className="font-medium text-bad">Could not load</p>
@@ -38,7 +38,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 
 export function NotBuiltState({ title, phase, children }: { title: string; phase: number; children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl bg-fill px-4 py-4" data-state="not-built">
+    <div className="flex items-start gap-3 rounded-lg bg-fill px-3.5 py-3 text-[13px]" data-state="not-built">
       <Hammer className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
       <div>
         <p className="font-medium">

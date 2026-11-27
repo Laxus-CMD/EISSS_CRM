@@ -15,7 +15,7 @@ const TONES: Record<Tone, string> = {
 /** A status label. Always has words, so color is never the only cue. */
 export function Pill({ tone = 'accent', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium', TONES[tone], className)}>
+    <span className={cn('inline-flex items-center whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium', TONES[tone], className)}>
       {children}
     </span>
   )

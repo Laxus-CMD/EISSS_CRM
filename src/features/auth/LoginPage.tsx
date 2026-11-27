@@ -45,7 +45,7 @@ export default function LoginPage() {
           </div>
           <ThemesButton />
         </div>
-        <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+        <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-6">
           {notice ? (
             <p role="status" className="rounded-xl bg-warn/10 px-3.5 py-2.5 text-[13px] text-warn">
               {notice}

@@ -1,16 +1,17 @@
 /*
- * The color themes. One source for the app, the theme previews and the legal pages.
+ * Adapted from College Hub (MIT). See THIRD_PARTY_NOTICES.md.
+ *
+ * The color themes. One source for the app and the theme previews. Navy (graphite) is the default.
  *
  * <html data-theme="family-mode"> picks one. Putting data-theme on any other element shows that
  * theme inside it, which is how the previews in the Appearance window work.
  * Linked from the HTML pages, so the colors are ready before the first paint.
  *
  * Adding a theme: add its two palettes here, then list it in src/lib/themes.ts and in the
- * inline scripts of index.html, privacy.html and terms.html.
+ * inline script of index.html.
  */
 
 /* Matcha */
-:root,
 [data-theme='matcha-light'] {
   --bg-page: #f3f7f2;
   --bg-surface: #ffffff;
@@ -127,33 +128,34 @@
   --accent-text: #d49a6a;
 }
 
-/* Navy */
+}/* Navy (default): near-monochrome graphite. Navy is kept for links and focus, not surfaces. */
+:root,
 [data-theme='navy-light'] {
-  --bg-page: #f1f5f9;
+  --bg-page: #f4f4f5;
   --bg-surface: #ffffff;
-  --bg-subtle: #e0e7ee;
-  --border-default: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #364256;
-  --text-muted: #475569;
-  --accent-primary: #1d4ed8;
-  --accent-hover: #1840b1;
+  --bg-subtle: #ededef;
+  --border-default: #e2e2e6;
+  --text-primary: #111113;
+  --text-secondary: #4b4b52;
+  --text-muted: #5c5c65;
+  --accent-primary: #18181b;
+  --accent-hover: #2f2f35;
   --accent-contrast: #ffffff;
   --accent-text: #1d4ed8;
 }
 
 [data-theme='navy-dark'] {
-  --bg-page: #0b132b;
-  --bg-surface: #1c2541;
-  --bg-subtle: #27325a;
-  --border-default: #2b3a67;
-  --text-primary: #f0f4f8;
-  --text-secondary: #b7c7d6;
-  --text-muted: #9fb3c8;
-  --accent-primary: #38bdf8;
-  --accent-hover: #60caf9;
-  --accent-contrast: #0b132b;
-  --accent-text: #38bdf8;
+  --bg-page: #141416;
+  --bg-surface: #1c1c1f;
+  --bg-subtle: #26262a;
+  --border-default: #2c2c31;
+  --text-primary: #f4f4f5;
+  --text-secondary: #b4b4bb;
+  --text-muted: #a0a0a9;
+  --accent-primary: #f4f4f5;
+  --accent-hover: #d4d4d8;
+  --accent-contrast: #111113;
+  --accent-text: #9db8ff;
 }
 
 /* Same in every theme of a mode. */

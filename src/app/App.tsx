@@ -25,12 +25,12 @@ interface PageDef extends MenuItem {
 }
 
 const PAGE_DEFS: PageDef[] = [
-  { page: 'overview', label: 'Overview', short: 'Overview', icon: House, allowed: () => true, render: () => <OverviewPage /> },
-  { page: 'leads', label: 'Leads', short: 'Leads', icon: Target, allowed: (c) => c.accountsRead !== 'none', render: (r) => <LeadsPage route={r} /> },
-  { page: 'deals', label: 'Pipeline', short: 'Deals', icon: Columns3, allowed: (c) => c.accountsRead !== 'none', render: () => <PipelinePage /> },
-  { page: 'accounts', label: 'Accounts', short: 'Accounts', icon: Briefcase, allowed: (c) => c.accountsRead !== 'none', render: (r) => <AccountsPage route={r} /> },
-  { page: 'employees', label: 'Employees', short: 'People', icon: Users, allowed: () => true, render: (r) => <EmployeesPage route={r} /> },
-  { page: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, allowed: (c) => c.usersAdmin, render: (r) => <AdminPage route={r} /> },
+  { page: 'overview', label: 'Overview', short: 'Overview', icon: House, group: 'workspace', allowed: () => true, render: () => <OverviewPage /> },
+  { page: 'leads', label: 'Leads', short: 'Leads', icon: Target, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <LeadsPage route={r} /> },
+  { page: 'deals', label: 'Pipeline', short: 'Deals', icon: Columns3, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: () => <PipelinePage /> },
+  { page: 'accounts', label: 'Accounts', short: 'Accounts', icon: Briefcase, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <AccountsPage route={r} /> },
+  { page: 'employees', label: 'Employees', short: 'People', icon: Users, group: 'workspace', allowed: () => true, render: (r) => <EmployeesPage route={r} /> },
+  { page: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, group: 'system', allowed: (c) => c.usersAdmin, render: (r) => <AdminPage route={r} /> },
 ]
 
 export default function App() {
@@ -68,10 +68,10 @@ export default function App() {
   const page: Page = current.page
 
   return (
-    <div className="grid min-h-svh grid-cols-[minmax(0,1fr)] lg:grid-cols-[264px_minmax(0,1fr)]">
+    <div className="grid min-h-svh grid-cols-[minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]">
       <Sidebar page={page} menu={pages} search={<SearchBox />} account={<AccountControls />} />
-      <main className="min-w-0 px-4 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-9 lg:pb-14 xl:px-12">
-        <div key={page} className="mx-auto max-w-[1180px] animate-[fade-in_200ms_ease-out]">
+      <main className="min-w-0 px-4 pt-5 pb-[calc(88px+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-6 lg:pb-10">
+        <div key={page} className="w-full animate-[fade-in_200ms_ease-out]">
           {current.render(route)}
         </div>
       </main>

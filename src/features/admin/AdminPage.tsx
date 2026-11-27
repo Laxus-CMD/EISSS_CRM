@@ -52,33 +52,33 @@ function UsersTab() {
               Showing {users.data.users.length} of {users.data.total} users
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-[13.5px]">
-                <thead className="text-xs text-muted">
-                  <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 font-medium">Roles</th>
-                    <th className="py-2 pr-3 font-medium">Access</th>
-                    <th className="py-2 font-medium">Last sign-in</th>
+              <table className="dt min-w-[640px]">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Roles</th>
+                    <th scope="col">Access</th>
+                    <th scope="col" className="r">Last sign-in</th>
                   </tr>
                 </thead>
                 <tbody>
                   {users.data.users.map((u) => (
-                    <tr key={u.id} className="border-b border-line last:border-0">
-                      <td className="py-2.5 pr-3">
+                    <tr key={u.id}>
+                      <td>
                         <button type="button" className="cursor-pointer text-left font-medium text-accent hover:underline" onClick={() => setEditing(u)}>
                           {u.name}
                         </button>
                         <span className="block text-xs text-muted">{u.email}</span>
                       </td>
-                      <td className="py-2.5 pr-3">
+                      <td>
                         <span className="flex flex-wrap gap-1">
                           {u.roles.length ? u.roles.map((r) => <Pill key={r} tone="neutral">{ROLE_INFO[r].label}</Pill>) : <span className="text-muted">No roles</span>}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-3">
+                      <td>
                         <Pill tone={u.isActive ? 'good' : 'bad'}>{u.isActive ? 'Active' : 'Access off'}</Pill>
                       </td>
-                      <td className="py-2.5 text-muted num">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'Never'}</td>
+                      <td className="r text-muted tabular-nums">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'Never'}</td>
                     </tr>
                   ))}
                 </tbody>

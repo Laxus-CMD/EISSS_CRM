@@ -2,7 +2,7 @@
 
 /** The theme families. Their colors are in public/themes.css. Navy is the default. */
 export const THEMES = [
-  { id: 'navy', name: 'Navy', light: 'Harbor Mist', dark: 'Deep Midnight' },
+  { id: 'navy', name: 'Graphite Navy', light: 'Paper', dark: 'Graphite' },
   { id: 'monochrome', name: 'Monochrome', light: 'Paper & Ink', dark: 'Noir' },
   { id: 'matcha', name: 'Matcha', light: 'Ceremonial Matcha', dark: 'Roasted Hojicha' },
   { id: 'coffee', name: 'Coffee', light: 'Oat Latte', dark: 'Dark Espresso' },

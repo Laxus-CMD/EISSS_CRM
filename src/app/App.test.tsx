@@ -115,11 +115,14 @@ describe('Overview', () => {
       }),
     })
     render(<App />)
-    expect(await screen.findByText('Nothing needs your action right now')).toBeInTheDocument()
-    expect(screen.getByText('Open accounts').parentElement).toHaveTextContent('3 customers, 0 suppliers')
-    for (const label of ['Invoiced', 'Collected']) {
-      expect(screen.getByText(label).closest('[data-state]')).toHaveAttribute('data-state', 'not-built')
-    }
+    const focus = await screen.findByRole('region', { name: 'Focus' })
+    await vi.waitFor(() => expect(focus).toHaveAttribute('data-focus', 'all-clear'))
+    // A small status in words inside Needs action, not a full-width banner.
+    expect(focus).toHaveTextContent('All clear')
+    expect(screen.getByText('Open accounts').parentElement).toHaveTextContent('3 customers · 0 suppliers · 1 archived')
+    // Later sources are one muted note, not a row of placeholders.
+    expect(screen.getByText(/Collections and bills join this table/)).toBeInTheDocument()
+    expect(screen.queryByText(/Not built yet/)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
     expect(screen.getByRole('cell', { name: 'Sample Sales Rep' })).toBeInTheDocument()
   })

@@ -1,19 +1,18 @@
-import { DUE_GROUPS, type DueGroup as DueGroupId } from '@shared/due'
-import { Total } from '@/components/ui/Money'
-import { AlertTriangle, CheckCircle2, CircleHelp, CloudOff, X } from 'lucide-react'
-import { useState } from 'react'
+import { DUE_GROUPS, type DueGroup } from '@shared/due'
+import { RotateCw, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Pill } from '@/components/ui/Chip'
+import { Total } from '@/components/ui/Money'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { EmptyState, ErrorState, Loading, NotBuiltState } from '@/components/ui/States'
+import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { SegmentedTabs } from '@/components/ui/Tabs'
 import { focusFor, roleNote, type ActionItem, type Focus } from '@/features/overview/focus'
 import { get } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { routeHref, type Route } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
-import { useNow } from '@/lib/useNow'
 import { useMe } from '@/store/useAuthStore'
 import { useSaveStore } from '@/store/useSaveStore'
 
@@ -27,7 +26,11 @@ interface OverviewData {
     leads?: { open: number }
   }
   actions: ActionItem[]
-  followUps?: { counts: Record<DueGroupId, number>; total: number; items: { id: string; subject: string; dueOn: string; group: DueGroupId; on: { kind: 'lead' | 'account'; id: string; name: string } }[] }
+  followUps?: {
+    counts: Record<DueGroup, number>
+    total: number
+    items: { id: string; subject: string; dueOn: string; group: DueGroup; on: { kind: 'lead' | 'account'; id: string; name: string } }[]
+  }
   pipeline?: { stageId: string; name: string; deals: number; totalMinor: number; withAmount: number }[]
   won?: { deals: number; totalMinor: number; withAmount: number; since: string }
   accountsByOwner?: { ownerId: string; ownerName: string; ownerActive: boolean; count: number }[]
@@ -36,164 +39,231 @@ interface OverviewData {
 const itemHref = (i: { kind: 'employee' | 'account' | 'lead'; id: string }): string =>
   routeHref((i.kind === 'account' ? { page: 'accounts', id: i.id } : i.kind === 'lead' ? { page: 'leads', id: i.id } : { page: 'employees', id: i.id }) as Route)
 
-const TONE: Record<Focus['kind'], string> = {
-  'failed-save': 'border-bad/40 bg-bad/8',
-  action: 'border-warn/40 bg-warn/8',
-  unknown: 'border-line-strong bg-fill',
-  'all-clear': 'border-good/30 bg-good/8',
+/** A KPI card: short label, a prominent tabular value, and what it covers. */
+function Kpi({ label, value, note, href }: { label: string; value: number; note: ReactNode; href?: string }) {
+  const body = (
+    <>
+      <span className="block text-[12.5px] text-muted">{label}</span>
+      <span className="mt-2 block text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{value.toLocaleString()}</span>
+      <span className="mt-2 block text-xs text-muted">{note}</span>
+    </>
+  )
+  const cls = 'block rounded-xl border border-line bg-surface p-4 sm:p-5'
+  return href ? (
+    <a href={href} className={cn(cls, 'transition-colors hover:border-line-strong')}>
+      {body}
+    </a>
+  ) : (
+    <div className={cls}>{body}</div>
+  )
 }
-const ICON = { 'failed-save': CloudOff, action: AlertTriangle, unknown: CircleHelp, 'all-clear': CheckCircle2 }
-const LABEL = { 'failed-save': 'Not saved', action: 'Needs action', unknown: 'Unknown', 'all-clear': 'All clear' }
-const PILL = { 'failed-save': 'bad', action: 'warn', unknown: 'neutral', 'all-clear': 'good' } as const
 
-function FocusBanner({ data, error }: { data: OverviewData | null; error: string | null }) {
+const STATUS: Record<Focus['kind'], { label: string; dot: string }> = {
+  'failed-save': { label: 'Not saved', dot: 'bg-bad' },
+  action: { label: 'Needs action', dot: 'bg-warn' },
+  unknown: { label: 'Unknown', dot: 'bg-faint' },
+  'all-clear': { label: 'All clear', dot: 'bg-good' },
+}
+
+/**
+ * Needs action. The small status at the top follows the focus rule: a failed save first, then the
+ * most urgent item, then all clear. It never says all clear when Overview could not load.
+ */
+function NeedsAction({ data, error }: { data: OverviewData | null; error: string | null }) {
   const me = useMe()
   const failed = useSaveStore((s) => s.failed)
   const dismiss = useSaveStore((s) => s.dismiss)
   const focus = focusFor(failed, data ? data.actions : null, error, roleNote(me?.roles ?? []))
-  const Icon = ICON[focus.kind]
-  return (
-    <section aria-label="Focus" className={cn('mb-6 flex flex-wrap items-start gap-3.5 rounded-2xl border px-5 py-4', TONE[focus.kind])} data-focus={focus.kind}>
-      <Icon className={cn('mt-0.5 size-5 shrink-0', focus.kind === 'failed-save' ? 'text-bad' : focus.kind === 'action' ? 'text-warn' : focus.kind === 'all-clear' ? 'text-good' : 'text-muted')} aria-hidden="true" />
-      <div className="min-w-56 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
-          <Pill tone={PILL[focus.kind]}>{LABEL[focus.kind]}</Pill>
-          {focus.title}
-        </p>
-        <p className="mt-1 text-[13.5px] text-muted">{focus.detail}</p>
-      </div>
-      {focus.kind === 'failed-save' ? (
-        <IconButton label="Dismiss this failed save" onClick={() => dismiss(failed[0]!.key)}>
-          <X className="size-4" aria-hidden="true" />
-        </IconButton>
-      ) : focus.kind === 'action' && focus.action.items[0] ? (
-        <a href={itemHref(focus.action.items[0])} className="inline-flex h-9 items-center rounded-full bg-accent-fill px-4 text-sm font-medium text-on-accent hover:bg-accent-hover">
-          Open {focus.action.items[0].label}
-        </a>
-      ) : null}
-    </section>
-  )
-}
+  const status = STATUS[focus.kind]
+  const actions = data ? [...data.actions].sort((a, b) => Number(b.urgent) - Number(a.urgent)) : []
 
-function Actions({ actions }: { actions: ActionItem[] }) {
   return (
-    <Card>
-      <CardHeader title="Needs action" meta={actions.length === 1 ? '1 item' : `${actions.length} items`} />
-      {actions.length === 0 ? (
-        <EmptyState title="Nothing to do here">The checks Phase 1 can run found nothing.</EmptyState>
-      ) : (
-        <ul className="m-0 flex list-none flex-col gap-4 p-0">
-          {actions.map((a) => (
-            <li key={a.id}>
-              <p className="flex flex-wrap items-center gap-2 font-medium">
-                <Pill tone={a.urgent ? 'warn' : 'neutral'}>{a.urgent ? 'Urgent' : 'When you can'}</Pill>
+    <Card aria-label="Focus" data-focus={focus.kind} className="flex h-full flex-col">
+      <CardHeader
+        title="Needs action"
+        meta={
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink">
+            <i aria-hidden="true" className={cn('size-1.5 rounded-full', status.dot)} />
+            {status.label}
+          </span>
+        }
+      />
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {failed.map((f) => (
+          <li key={f.key} className="flex items-start gap-2 rounded-lg border border-bad/30 bg-bad/5 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium">Not saved: {f.label}</p>
+              <p className="text-xs text-muted">{f.reason} Open it again and save, or dismiss if you meant to drop it.</p>
+            </div>
+            <IconButton label={`Dismiss the failed save of ${f.label}`} onClick={() => dismiss(f.key)} className="size-7">
+              <X className="size-3.5" aria-hidden="true" />
+            </IconButton>
+          </li>
+        ))}
+        {actions.map((a) => (
+          <li key={a.id} className="border-b border-line pb-2.5 last:border-0 last:pb-0">
+            <p className="flex items-start gap-2 text-[13px] font-medium">
+              <i aria-hidden="true" className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', a.urgent ? 'bg-warn' : 'bg-faint')} />
+              <span>
                 {a.title}
-              </p>
-              <p className="mt-0.5 text-[13px] text-muted">{a.detail}</p>
-              <ul className="mt-1.5 flex list-none flex-wrap gap-1.5 p-0">
-                {a.items.map((i) => (
-                  <li key={i.id}>
-                    <a href={itemHref(i)} className="inline-flex rounded-full border border-line px-3 py-1 text-[13px] hover:bg-fill">
-                      {i.label}
-                    </a>
-                  </li>
-                ))}
-                {a.count > a.items.length ? <li className="px-1 py-1 text-[13px] text-muted num">and {a.count - a.items.length} more</li> : null}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
+                <span className="sr-only">{a.urgent ? ' (urgent)' : ''}</span>
+              </span>
+            </p>
+            <p className="mt-0.5 pl-3.5 text-xs text-muted">{a.detail}</p>
+            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-3.5 text-xs">
+              {a.items.map((i) => (
+                <a key={i.id} href={itemHref(i)} className="text-accent hover:underline">
+                  {i.label}
+                </a>
+              ))}
+              {a.count > a.items.length ? <span className="text-muted tabular-nums">and {a.count - a.items.length} more</span> : null}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {focus.kind === 'all-clear' ? <p className="text-[13px] text-muted">{focus.detail}</p> : null}
+      {focus.kind === 'unknown' ? <p className="text-[13px] text-muted">Could not check: {focus.detail}</p> : null}
     </Card>
   )
 }
 
-const DUE_SOURCES = [
-  { label: 'Collections', phase: 3 },
-  { label: 'Bills to pay', phase: 3 },
-  { label: 'Approvals', phase: 5 },
-]
+const GROUP_TONE = { overdue: 'bad', today: 'warn', 'this-week': 'neutral', later: 'neutral' } as const
 
-/**
- * Due work. Follow-ups are real (yours, open, grouped by the shared rule). Later sources say when
- * they arrive instead of showing empty zeros. People without sales rights get no follow-up row.
- */
+/** Due work, table-led. Follow-ups are live; later sources are named once in a muted note. */
 function DueWork({ followUps }: { followUps?: OverviewData['followUps'] }) {
   return (
-    <Card>
+    <Card className="flex h-full flex-col">
       <CardHeader title="Due work" meta={followUps ? `${followUps.total} open follow-ups` : undefined} />
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[460px] text-left text-[13px]">
-          <thead className="text-xs text-muted">
-            <tr className="border-b border-line">
-              <th className="py-2 pr-3 font-medium">Source</th>
-              {DUE_GROUPS.map((g) => (
-                <th key={g.id} className="py-2 pr-3 font-medium">
-                  {g.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {followUps ? (
-              <tr className="border-b border-line">
-                <td className="py-2 pr-3 font-medium">Your follow-ups</td>
+      {followUps ? (
+        <div className="overflow-x-auto">
+          <table className="dt min-w-[420px]">
+            <thead>
+              <tr>
+                <th scope="col">Source</th>
                 {DUE_GROUPS.map((g) => (
-                  <td key={g.id} className={cn('py-2 pr-3 num', g.id === 'overdue' && followUps.counts.overdue ? 'font-semibold text-bad' : '')}>
+                  <th key={g.id} scope="col" className="r">
+                    {g.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="font-medium">Your follow-ups</td>
+                {DUE_GROUPS.map((g) => (
+                  <td key={g.id} className={cn('r tabular-nums', g.id === 'overdue' && followUps.counts.overdue ? 'font-semibold text-bad' : '')}>
                     {followUps.counts[g.id]}
                   </td>
                 ))}
               </tr>
-            ) : null}
-            {DUE_SOURCES.map((s) => (
-              <tr key={s.label} className="border-b border-line last:border-0">
-                <td className="py-2 pr-3 font-medium">{s.label}</td>
-                <td colSpan={4} className="py-2 text-muted">
-                  Not built yet (Phase {s.phase})
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-[13px] text-muted">Follow-ups belong to sales roles, so there is no due work for you yet.</p>
+      )}
+      {followUps && followUps.items.length ? (
+        <div className="mt-4 overflow-x-auto">
+          <table className="dt min-w-[420px]">
+            <thead>
+              <tr>
+                <th scope="col">Follow-up</th>
+                <th scope="col">On</th>
+                <th scope="col">Due</th>
+                <th scope="col" className="r">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {followUps.items.map((f) => (
+                <tr key={f.id}>
+                  <td className="max-w-[16rem] truncate">{f.subject}</td>
+                  <td className="max-w-[12rem] truncate">
+                    <a href={itemHref(f.on)} className="text-accent hover:underline">
+                      {f.on.name}
+                    </a>
+                  </td>
+                  <td className="text-muted tabular-nums">{f.dueOn}</td>
+                  <td className="r">
+                    <Pill tone={GROUP_TONE[f.group]}>{DUE_GROUPS.find((g) => g.id === f.group)!.label}</Pill>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {followUps.total > followUps.items.length ? <p className="mt-2 text-xs text-muted tabular-nums">and {followUps.total - followUps.items.length} more</p> : null}
+        </div>
+      ) : null}
+      <p className="mt-auto pt-4 text-xs text-faint">Collections and bills join this table with accounting (Phase 3). Approvals join with HR (Phase 5).</p>
+    </Card>
+  )
+}
+
+/** Open deals per stage, with Won this month. Every total says what it covers. */
+function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipeline']>; won?: OverviewData['won'] }) {
+  const all = pipeline.reduce(
+    (s, p) => ({ deals: s.deals + p.deals, totalMinor: s.totalMinor + p.totalMinor, withAmount: s.withAmount + p.withAmount }),
+    { deals: 0, totalMinor: 0, withAmount: 0 },
+  )
+  return (
+    <Card className="flex flex-col">
+      <CardHeader
+        title="Pipeline"
+        actions={
+          <a href={routeHref({ page: 'deals' })} className="text-xs text-accent hover:underline">
+            Open board
+          </a>
+        }
+      />
+      <div className="overflow-x-auto">
+        <table className="dt min-w-[360px]">
+          <thead>
+            <tr>
+              <th scope="col">Stage</th>
+              <th scope="col" className="r">
+                Deals
+              </th>
+              <th scope="col" className="r">
+                Amount
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pipeline.map((p) => (
+              <tr key={p.stageId}>
+                <td>{p.name}</td>
+                <td className="r tabular-nums">{p.deals}</td>
+                <td className="r">
+                  <Total totalMinor={p.totalMinor} deals={p.deals} withAmount={p.withAmount} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {followUps && followUps.items.length ? (
-        <ul className="m-0 mt-3 grid list-none gap-px border-t border-line p-0 pt-2">
-          {followUps.items.map((f) => (
-            <li key={f.id}>
-              <a href={itemHref(f.on)} className="flex flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] hover:bg-fill">
-                <Pill tone={f.group === 'overdue' ? 'bad' : f.group === 'today' ? 'warn' : 'neutral'}>{DUE_GROUPS.find((g) => g.id === f.group)!.label}</Pill>
-                <span className="min-w-0 flex-1 truncate">{f.subject}</span>
-                <span className="text-xs text-muted">{f.on.name} · {f.dueOn}</span>
-              </a>
-            </li>
-          ))}
-          {followUps.total > followUps.items.length ? <li className="px-2 py-1 text-xs text-muted num">and {followUps.total - followUps.items.length} more</li> : null}
-        </ul>
-      ) : null}
+      <dl className="m-0 mt-4 grid gap-3 border-t border-line pt-3 text-[13px] sm:grid-cols-2">
+        <div>
+          <dt className="text-xs text-muted">All open deals</dt>
+          <dd className="m-0">
+            <Total {...all} />
+          </dd>
+        </div>
+        {won ? (
+          <div>
+            <dt className="text-xs text-muted">Won this month (not invoiced)</dt>
+            <dd className="m-0">
+              <Total {...won} />
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+      <p className="mt-auto pt-4 text-xs text-faint">Invoiced and collected arrive with accounting (Phase 3).</p>
     </Card>
   )
 }
 
-function Stat({ label, value, note, href }: { label: string; value: number; note: string; href?: string }) {
-  const body = (
-    <>
-      <span className="block text-xs text-muted">{label}</span>
-      <span className="mt-1 block text-[28px] leading-none font-semibold tracking-[-0.02em] num">{value.toLocaleString()}</span>
-      <span className="mt-1.5 block text-xs text-muted">{note}</span>
-    </>
-  )
-  return href ? (
-    <a href={href} className="block rounded-2xl border border-line bg-surface p-5 shadow-card hover:border-line-strong">
-      {body}
-    </a>
-  ) : (
-    <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">{body}</div>
-  )
-}
-
-const EMP_SCOPE = { self: 'Your own record', tree: 'You and your reporting tree', all: 'Everyone in the company' }
-
-/** Open accounts per owner. Bars carry the number and the name in text, and there is a table view. */
+/** Open accounts per owner. Bars carry the number and name in text, and there is a table view. */
 function AccountsByOwner({ rows, total }: { rows: NonNullable<OverviewData['accountsByOwner']>; total: number }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const max = Math.max(1, ...rows.map((r) => r.count))
@@ -219,143 +289,125 @@ function AccountsByOwner({ rows, total }: { rows: NonNullable<OverviewData['acco
       ) : view === 'chart' ? (
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Open accounts by owner, as bars">
           {rows.map((r) => (
-            <li key={r.ownerId} className="grid grid-cols-1 gap-1 @[30rem]:grid-cols-[12rem_1fr] @[30rem]:items-center @[30rem]:gap-3">
+            <li key={r.ownerId} className="grid grid-cols-1 gap-1 @[28rem]:grid-cols-[11rem_1fr] @[28rem]:items-center @[28rem]:gap-3">
               <span className="truncate text-[13px]">
                 {r.ownerName}
                 {r.ownerActive ? '' : ' (no access)'}
               </span>
               <span className="flex items-center gap-2">
-                <span className="h-2.5 rounded-full bg-accent-fill" style={{ width: `${(r.count / max) * 100}%`, minWidth: '0.5rem' }} aria-hidden="true" />
-                <span className="text-xs text-muted num">{r.count}</span>
+                <span className="h-2 rounded-sm bg-ink/70" style={{ width: `${(r.count / max) * 100}%`, minWidth: '0.5rem' }} aria-hidden="true" />
+                <span className="text-xs text-muted tabular-nums">{r.count}</span>
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <table className="w-full text-left text-[13.5px]">
-          <thead className="text-xs text-muted">
-            <tr className="border-b border-line">
-              <th className="py-2 pr-3 font-medium">Owner</th>
-              <th className="py-2 pr-3 font-medium">Access</th>
-              <th className="py-2 text-right font-medium">Open accounts</th>
+        <table className="dt">
+          <thead>
+            <tr>
+              <th scope="col">Owner</th>
+              <th scope="col">Access</th>
+              <th scope="col" className="r">
+                Open accounts
+              </th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.ownerId} className="border-b border-line last:border-0">
-                <td className="py-2 pr-3">{r.ownerName}</td>
-                <td className="py-2 pr-3">{r.ownerActive ? 'Active' : 'No access'}</td>
-                <td className="py-2 text-right num">{r.count}</td>
+              <tr key={r.ownerId}>
+                <td>{r.ownerName}</td>
+                <td>{r.ownerActive ? 'Active' : 'No access'}</td>
+                <td className="r tabular-nums">{r.count}</td>
               </tr>
             ))}
-          </tbody>
-          <tfoot>
             <tr>
-              <td className="pt-2 font-medium" colSpan={2}>
+              <td className="font-medium" colSpan={2}>
                 Total
               </td>
-              <td className="pt-2 text-right font-medium num">{total}</td>
+              <td className="r font-medium tabular-nums">{total}</td>
             </tr>
-          </tfoot>
+          </tbody>
         </table>
       )}
     </Card>
   )
 }
 
-function greeting(now: Date): string {
-  const h = now.getHours()
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
-}
+const EMP_SCOPE = { self: 'Your own record', tree: 'You and your reporting tree', all: 'Everyone in the company' }
 
 /** What needs action first, then the state of things, then trends. */
 export default function OverviewPage() {
-  const me = useMe()
-  const now = useNow(60_000)
   const data = useLoad(() => get<OverviewData>('/overview'), 'overview')
   const ready = data.state === 'ready' ? data.data : null
+  const c = ready?.counts
 
   return (
     <>
       <PageHeader
-        title={`${greeting(now)}${me ? `, ${me.user.name.split(' ')[0]}` : ''}`}
-        subtitle={now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+        title="Overview"
         actions={
-          data.state === 'error' ? (
+          <>
+            {ready ? <span className="text-xs text-muted">Counted {new Date(ready.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span> : null}
             <Button size="sm" onClick={data.reload}>
-              Try again
+              <RotateCw className="size-3.5" aria-hidden="true" />
+              Refresh
             </Button>
-          ) : null
+          </>
         }
       />
-      <FocusBanner data={ready} error={data.state === 'error' ? data.error : null} />
 
       {data.state === 'loading' ? <Loading label="Loading Overview" /> : null}
-      {data.state === 'error' ? <ErrorState message={data.error} onRetry={data.reload} /> : null}
+      {data.state === 'error' ? (
+        <div className="mb-4">
+          <ErrorState message={data.error} onRetry={data.reload} />
+        </div>
+      ) : null}
 
-      {ready ? (
-        <div className="flex flex-col gap-5">
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Actions actions={ready.actions} />
-            <DueWork followUps={ready.followUps} />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {ready.counts.accounts ? (
-              <Stat
+      <div className="flex flex-col gap-4">
+        {c ? (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
+            {c.accounts ? (
+              <Kpi
                 label="Open accounts"
-                value={ready.counts.accounts.open}
-                note={`${ready.counts.accounts.customers} customers, ${ready.counts.accounts.suppliers} suppliers (an account can be both). ${ready.counts.accounts.archived} archived.`}
+                value={c.accounts.open}
+                note={`${c.accounts.customers} customers · ${c.accounts.suppliers} suppliers · ${c.accounts.archived} archived`}
                 href={routeHref({ page: 'accounts' })}
               />
             ) : null}
-            {ready.counts.contacts ? <Stat label="Contacts" value={ready.counts.contacts.open} note="On open accounts you can see." /> : null}
-            {ready.counts.employees ? (
-              <Stat
+            {c.contacts ? <Kpi label="Contacts" value={c.contacts.open} note="On open accounts you can see" /> : null}
+            {c.employees ? (
+              <Kpi
                 label="Active employees"
-                value={ready.counts.employees.active}
-                note={`${EMP_SCOPE[ready.counts.employees.scope]}. ${ready.counts.employees.inactive} inactive.`}
+                value={c.employees.active}
+                note={`${EMP_SCOPE[c.employees.scope]} · ${c.employees.inactive} inactive`}
                 href={routeHref({ page: 'employees' })}
               />
             ) : null}
-            {ready.counts.users ? (
-              <Stat label="Users with access" value={ready.counts.users.active} note={`${ready.counts.users.off} with access off.`} href={routeHref({ page: 'admin' })} />
-            ) : null}
+            {c.users ? <Kpi label="Users with access" value={c.users.active} note={`${c.users.off} with access off`} href={routeHref({ page: 'admin' })} /> : null}
           </div>
+        ) : null}
 
-          <div>
-            <h2 className="mb-3 text-[15px] font-semibold">Sales and money</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {ready.pipeline ? (
-                <a href={routeHref({ page: 'deals' })} className="block rounded-2xl border border-line bg-surface p-4 shadow-card hover:border-line-strong">
-                  <span className="block text-xs text-muted">Pipeline (open deals)</span>
-                  <span className="mt-1 block text-[13.5px]">
-                    <Total
-                      totalMinor={ready.pipeline.reduce((s, p) => s + p.totalMinor, 0)}
-                      deals={ready.pipeline.reduce((s, p) => s + p.deals, 0)}
-                      withAmount={ready.pipeline.reduce((s, p) => s + p.withAmount, 0)}
-                    />
-                  </span>
-                </a>
-              ) : null}
-              {ready.won ? (
-                <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-                  <span className="block text-xs text-muted">Won this month. Not the same as invoiced.</span>
-                  <span className="mt-1 block text-[13.5px]">
-                    <Total {...ready.won} />
-                  </span>
-                </div>
-              ) : null}
-              <NotBuiltState title="Invoiced" phase={3}>Invoices issued. Not the same as collected.</NotBuiltState>
-              <NotBuiltState title="Collected" phase={3}>Payments received.</NotBuiltState>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {ready ? (
+            <div className="min-w-0 lg:col-span-2">
+              <DueWork followUps={ready.followUps} />
             </div>
-          </div>
-
-          {ready.accountsByOwner && ready.counts.accounts ? <AccountsByOwner rows={ready.accountsByOwner} total={ready.counts.accounts.open} /> : null}
-
-          <p className="text-xs text-muted">Counted at {new Date(ready.generatedAt).toLocaleTimeString()}. Reload the page for fresh numbers.</p>
+          ) : null}
+          {/* Shown even when Overview fails, so it can say it could not check. */}
+          {data.state !== 'loading' ? (
+            <div className={cn('min-w-0', !ready && 'lg:col-span-3')}>
+              <NeedsAction data={ready} error={data.state === 'error' ? data.error : null} />
+            </div>
+          ) : null}
         </div>
-      ) : null}
+
+        {ready && (ready.pipeline || ready.accountsByOwner) ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {ready.pipeline ? <Pipeline pipeline={ready.pipeline} won={ready.won} /> : null}
+            {ready.accountsByOwner && c?.accounts ? <AccountsByOwner rows={ready.accountsByOwner} total={c.accounts.open} /> : null}
+          </div>
+        ) : null}
+      </div>
     </>
   )
 }

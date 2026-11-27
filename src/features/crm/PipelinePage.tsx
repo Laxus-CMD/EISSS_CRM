@@ -32,7 +32,7 @@ function DealCard({ deal, stages, onOpen, onMove }: { deal: Deal; stages: Stage[
     <li
       ref={setNodeRef}
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
-      className={cn('rounded-xl border border-line bg-surface p-3 shadow-card', isDragging && 'z-10 opacity-80 shadow-pop')}
+      className={cn('rounded-lg border border-line bg-surface p-3', isDragging && 'z-10 opacity-80 shadow-pop')}
     >
       <div className="flex items-start gap-2">
         <button type="button" onClick={onOpen} className="min-w-0 flex-1 cursor-pointer text-left">
@@ -86,7 +86,7 @@ function Column({ stage, deals, stages, summary, onOpen, onMove }: { stage: Stag
     <section
       ref={setNodeRef}
       aria-label={`${stage.name} stage`}
-      className={cn('flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-fill p-2.5 transition-colors', isOver && 'bg-accent/10 ring-2 ring-accent/40')}
+      className={cn('flex w-[272px] shrink-0 flex-col gap-2 rounded-xl border border-line bg-canvas p-2.5 transition-colors', isOver && 'bg-accent/10 ring-2 ring-accent/40')}
     >
       <header className="px-1">
         <h2 className="flex items-center gap-2 text-[13.5px] font-semibold">

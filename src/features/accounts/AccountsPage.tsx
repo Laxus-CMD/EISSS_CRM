@@ -98,27 +98,46 @@ function AccountList() {
               <p className="mb-2 text-xs text-muted num">
                 Showing {offset + 1} to {offset + list.data.accounts.length} of {list.data.total} accounts
               </p>
-              <ul className="m-0 grid list-none gap-px p-0">
-                {list.data.accounts.map((a) => (
-                  <li key={a.id}>
-                    <a
-                      href={routeHref({ page: 'accounts', id: a.id })}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-fill"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{a.name}</span>
-                        <span className="block truncate text-xs text-muted">
-                          {kindLabel(a)} · Owner {a.owner.name}
-                          {a.owner.isActive ? '' : ' (no access)'}
-                        </span>
-                      </span>
-                      <span className="text-xs text-muted num">{a.contactCount === 1 ? '1 contact' : `${a.contactCount} contacts`}</span>
-                      {a.archivedAt ? <Pill tone="neutral">Archived</Pill> : null}
-                      {a.isSample ? <SampleBadge /> : null}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <div className="overflow-x-auto">
+                <table className="dt min-w-[640px]">
+                  <thead>
+                    <tr>
+                      <th scope="col">Account</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Owner</th>
+                      <th scope="col" className="r">
+                        Contacts
+                      </th>
+                      <th scope="col" className="r">
+                        Status
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.data.accounts.map((a) => (
+                      <tr key={a.id}>
+                        <td className="max-w-[20rem] truncate">
+                          <a href={routeHref({ page: 'accounts', id: a.id })} className="font-medium text-ink hover:text-accent hover:underline">
+                            {a.name}
+                          </a>
+                        </td>
+                        <td className="text-muted">{kindLabel(a)}</td>
+                        <td>
+                          {a.owner.name}
+                          {a.owner.isActive ? null : <span className="ml-1.5 text-xs text-warn">no access</span>}
+                        </td>
+                        <td className="r tabular-nums">{a.contactCount}</td>
+                        <td className="r">
+                          <span className="inline-flex gap-1">
+                            {a.archivedAt ? <Pill tone="neutral">Archived</Pill> : <Pill tone="good">Open</Pill>}
+                            {a.isSample ? <SampleBadge /> : null}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {list.data.total > 50 ? (
                 <div className="mt-3 flex justify-between">
                   <Button size="sm" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - 50))}>

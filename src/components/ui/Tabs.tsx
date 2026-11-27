@@ -23,7 +23,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="flex w-fit max-w-full flex-wrap gap-0.5 rounded-[10px] bg-fill-strong p-0.5"
+      className="flex w-fit max-w-full flex-wrap gap-0.5 rounded-lg bg-fill-strong p-0.5"
     >
       {options.map((o) => {
         const active = o.value === value
@@ -35,7 +35,7 @@ export function SegmentedTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              'flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-[8px] px-3.5 py-1 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-200',
+              'flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-3 py-1 text-[12.5px] font-medium transition-[background-color,color,box-shadow] duration-200',
               active ? 'bg-thumb text-ink shadow-thumb' : 'text-muted hover:text-ink',
             )}
           >

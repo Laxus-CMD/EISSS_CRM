@@ -66,28 +66,28 @@ function People({ initialId }: { initialId?: string }) {
                 Showing {list.data.employees.length} of {list.data.total} {status} employees
               </p>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] text-left text-[13.5px]">
-                  <thead className="text-xs text-muted">
-                    <tr className="border-b border-line">
-                      <th className="py-2 pr-3 font-medium">Name</th>
-                      <th className="py-2 pr-3 font-medium">Department</th>
-                      <th className="py-2 pr-3 font-medium">Manager</th>
-                      <th className="py-2 font-medium">Status</th>
+                <table className="dt min-w-[620px]">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Department</th>
+                      <th scope="col">Manager</th>
+                      <th scope="col" className="r">Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {list.data.employees.map((e) => (
-                      <tr key={e.id} className="border-b border-line last:border-0">
-                        <td className="py-2.5 pr-3">
-                          <button type="button" className="cursor-pointer text-left font-medium text-accent hover:underline" onClick={() => setOpen(e)}>
+                      <tr key={e.id}>
+                        <td>
+                          <button type="button" className="cursor-pointer text-left font-medium text-ink hover:text-accent hover:underline" onClick={() => setOpen(e)}>
                             {e.fullName}
                           </button>
                           <span className="block text-xs text-muted">{[e.jobTitle, e.workEmail].filter(Boolean).join(' · ')}</span>
                         </td>
-                        <td className="py-2.5 pr-3">{e.department?.name ?? <span className="text-faint">None</span>}</td>
-                        <td className="py-2.5 pr-3">{e.manager?.fullName ?? <span className="text-faint">None</span>}</td>
-                        <td className="py-2.5">
-                          <span className="flex flex-wrap gap-1">
+                        <td>{e.department?.name ?? <span className="text-faint">None</span>}</td>
+                        <td>{e.manager?.fullName ?? <span className="text-faint">None</span>}</td>
+                        <td className="r">
+                          <span className="inline-flex flex-wrap justify-end gap-1">
                             <Pill tone={e.status === 'active' ? 'good' : 'neutral'}>{e.status === 'active' ? 'Active' : 'Inactive'}</Pill>
                             {e.status === 'inactive' && e.user?.isActive ? <Pill tone="warn">Login still on</Pill> : null}
                             {e.isSample ? <SampleBadge /> : null}
