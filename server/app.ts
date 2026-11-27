@@ -1,6 +1,7 @@
 // Adapted from College Hub (MIT). See THIRD_PARTY_NOTICES.md.
 import express from 'express'
 import helmet from 'helmet'
+import { documentsRouter } from './accounting/documents-routes.ts'
 import { reportRoutes } from './accounting/reportRoutes.ts'
 import { accountingRoutes } from './accounting/routes.ts'
 import { authRoutes, DEFAULT_LIMITS, type AuthLimits } from './auth/routes.ts'
@@ -89,8 +90,7 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/activities', activityRoutes(db))
   app.use('/api/import', importRoutes(db))
   app.use('/api/search', searchRoutes(db))
-  app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db))
-  // documentsRouter stays off until the Documents screen lands (build plan 3.3).
+  app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db), documentsRouter(db, config))
   // Aging reports answer 503 until posted documents feed them (build plan 3.4).
   app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {

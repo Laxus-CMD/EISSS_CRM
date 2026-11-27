@@ -1,21 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import express from 'express'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { capabilities, type Role } from '../../shared/access.ts'
 import type { Queryable } from '../db.ts'
-import { errorHandler, loadSession } from '../http.ts'
 import type { Actor } from '../sessions.ts'
-import { auditFor, client, onPostgres, person, startHarness, type Client, type Harness, type Person } from '../test/harness.ts'
+import { auditFor, onPostgres, person, startHarness, type Client, type Harness, type Person } from '../test/harness.ts'
 import { createMapping, createTaxRate } from './config.ts'
-import { documentsRouter } from './documents-routes.ts'
 import { createDocument, type DocumentInput } from './documents.ts'
 import { buildJournal } from './posting.ts'
 
-// The documents API is not mounted in app.ts until build plan 3.3, so these tests mount it on their own server.
 let h: Harness
-let server: Server
 let staff: Person
 let approver: Person
 let staffDocs: Client
@@ -39,20 +32,13 @@ beforeAll(async () => {
   h = await startHarness()
   staff = await person(h, ['finance_staff'])
   approver = await person(h, ['finance_approver'])
-  const app = express()
-  app.use(express.json(), loadSession(h.db, h.config), documentsRouter(h.db), errorHandler(() => {}))
-  server = app.listen(0)
-  await new Promise((r) => server.once('listening', r))
-  const endpoint = { ...h, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
-  staffDocs = client(endpoint)
-  staffDocs.cookie = staff.as.cookie
-  approverDocs = client(endpoint)
-  approverDocs.cookie = approver.as.cookie
+  staffDocs = staff.as
+  approverDocs = approver.as
 
   const { rows: [e] } = await h.db.query<{ id: string }>("INSERT INTO legal_entities (name) VALUES ('Synthetic documents entity') RETURNING id")
   entity = e!.id
   cfg = `/accounting/entities/${entity}`
-  docs = `/entities/${entity}/documents`
+  docs = `${cfg}/documents`
   await h.db.query("INSERT INTO accounting_periods (entity_id, starts_on, ends_on) VALUES ($1, '2026-01-01', '2026-01-31'), ($1, '2026-02-01', '2026-02-28')", [entity])
   for (const key of Object.keys({ receivable: 1, income: 1, tax: 1, cash: 1, expense: 1, payable: 1 }) as (keyof typeof acct)[]) {
     const { rows: [a] } = await h.db.query<{ id: string }>('INSERT INTO accounting_accounts (entity_id, code, name) VALUES ($1, $2, $3) RETURNING id', [entity, key.toUpperCase(), `Fixture ${key}`])
@@ -79,7 +65,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await new Promise((r) => server?.close(r))
   await h?.close()
 })
 

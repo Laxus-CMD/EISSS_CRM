@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { requireBillableAccount } from '../core/accounts/service.ts'
+import { Params } from '../access/scope.ts'
+import { accountNames, requireBillableAccount } from '../core/accounts/service.ts'
 import { audit } from '../core/audit/audit.ts'
-import { requireDealOfAccount } from '../core/deals/service.ts'
+import { dealNames, requireDealOfAccount } from '../core/deals/service.ts'
 import type { Queryable } from '../db.ts'
 import { forbidden, HttpError, notFound } from '../http.ts'
 import type { Actor } from '../sessions.ts'
-import { isoDate, line, uuid } from '../validation.ts'
+import { isoDate, line, uuid, version } from '../validation.ts'
 import { getMapping, lockKeys, mappingsFor, NS_MAPPING, NS_TAX, ratesFor } from './config.ts'
-import { postJournal } from './ledger.ts'
+import { postJournal, reverseJournalForVoid } from './ledger.ts'
 import { buildJournal, effective, MAX_MINOR, partySide, taxFor } from './posting.ts'
 
 /**
@@ -30,26 +31,98 @@ export const documentInput = z.strictObject({
 })
 export type DocumentInput = z.infer<typeof documentInput>
 
-const columns = `id, entity_id AS "entityId", kind, account_id AS "accountId", deal_id AS "dealId",
- to_char(entry_on, 'YYYY-MM-DD') AS "entryOn", creator, approver, journal_id AS "journalId", number::text,
- net_minor::text AS "netMinor", tax_minor::text AS "taxMinor", total_minor::text AS "totalMinor",
- mapping_id AS "mappingId", tax_rate_id AS "taxRateId", currency, version, payload, true AS "isSample"`
+export const DOCUMENT_STATUSES = ['draft', 'awaiting_approval', 'approved', 'posted', 'voided'] as const
+export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number]
 
-export interface DocumentRow {
-  id: string; kind: DocumentInput['kind']; accountId: string; entryOn: string
+/** One definition of status, used for the column and for the list filter, so they always agree. */
+const statusSql = `(CASE WHEN voided_at IS NOT NULL THEN 'voided' WHEN journal_id IS NOT NULL THEN 'posted'
+  WHEN approver IS NOT NULL THEN 'approved' WHEN kind IN ('bill','receipt','payment') THEN 'awaiting_approval' ELSE 'draft' END)`
+
+/**
+ * isSample is a scalar subquery, not a join, so FOR UPDATE OF accounting_documents locks the
+ * document row only. settledMinor is what live receipts or bill payments have applied to a posted
+ * invoice or bill.
+ */
+/** What live receipts or bill payments have applied to the document in the outer query. */
+const settledSql = `(SELECT coalesce(sum(s.total_minor), 0) FROM accounting_documents s
+     WHERE s.entity_id = accounting_documents.entity_id AND s.journal_id IS NOT NULL AND s.voided_at IS NULL
+       AND s.payload->>'appliesTo' = accounting_documents.id::text)`
+
+const summaryColumns = `id, entity_id AS "entityId", kind, ${statusSql} AS status, account_id AS "accountId", deal_id AS "dealId",
+ to_char(entry_on, 'YYYY-MM-DD') AS "entryOn", to_char(due_on, 'YYYY-MM-DD') AS "dueOn", payload->>'memo' AS memo,
+ payload->>'appliesTo' AS "appliesTo", creator, approver, journal_id AS "journalId", number::text,
+ net_minor::text AS "netMinor", tax_minor::text AS "taxMinor", total_minor::text AS "totalMinor",
+ mapping_id AS "mappingId", tax_rate_id AS "taxRateId", currency, version, created_at AS "createdAt",
+ voided_at AS "voidedAt", voided_by AS "voidedBy", void_journal_id AS "voidJournalId", void_reason AS "voidReason",
+ (SELECT e.is_sample FROM legal_entities e WHERE e.id = accounting_documents.entity_id) AS "isSample",
+ CASE WHEN journal_id IS NOT NULL AND voided_at IS NULL AND kind IN ('invoice','bill') THEN
+   (${settledSql})::text END AS "settledMinor"`
+const columns = `${summaryColumns}, payload`
+
+export interface DocumentSummary {
+  id: string; entityId: string; kind: DocumentInput['kind']; status: DocumentStatus; accountId: string; dealId: string | null
+  entryOn: string; dueOn: string | null; memo: string; appliesTo: string | null
   creator: string; approver: string | null; journalId: string | null; number: string | null
-  netMinor: string; taxMinor: string; totalMinor: string; mappingId: string; taxRateId: string | null
-  version: number; payload: DocumentInput
+  netMinor: string; taxMinor: string; totalMinor: string; mappingId: string; taxRateId: string | null; currency: string
+  version: number; createdAt: string
+  voidedAt: string | null; voidedBy: string | null; voidJournalId: string | null; voidReason: string | null
+  isSample: boolean; settledMinor: string | null
+  accountName?: string | null; dealName?: string | null
+}
+export interface DocumentRow extends DocumentSummary { payload: DocumentInput }
+
+export interface DocumentFilter {
+  kind?: DocumentInput['kind']; status?: DocumentStatus; account?: string; open?: boolean; limit: number; offset: number
 }
 
-export async function listDocuments(t: Queryable, entityId: string): Promise<DocumentRow[]> {
-  const { rows } = await t.query<DocumentRow>(`SELECT ${columns} FROM accounting_documents WHERE entity_id=$1 ORDER BY entry_on DESC, id`, [entityId])
-  return rows
+/** The WHERE clause of the list and of its count. Parameter $1 is the entity. */
+function documentWhere(p: Params, entityId: string, f: Omit<DocumentFilter, 'limit' | 'offset'>): string {
+  return [
+    `entity_id = ${p.add(entityId)}`,
+    ...(f.kind ? [`kind = ${p.add(f.kind)}`] : []),
+    ...(f.status ? [`${statusSql} = ${p.add(f.status)}`] : []),
+    ...(f.account ? [`account_id = ${p.add(f.account)}`] : []),
+    // Posted, not voided, and not fully settled: the same live-settlement rule posting uses.
+    ...(f.open ? [`journal_id IS NOT NULL AND voided_at IS NULL AND kind IN ('invoice','bill') AND total_minor > ${settledSql}`] : []),
+  ].join(' AND ')
+}
+
+async function requireEntity(t: Queryable, entityId: string) {
+  const { rows } = await t.query('SELECT 1 FROM legal_entities WHERE id = $1', [entityId])
+  if (!rows.length) throw notFound('legal entity')
+}
+
+/** Adds account and deal names. One batch query each, under the actor's row scope. A name the actor may not see is null. */
+async function withNames<T extends DocumentSummary>(t: Queryable, actor: Actor, docs: T[]): Promise<T[]> {
+  const [accounts, deals] = await Promise.all([
+    accountNames(t, actor, docs.map((d) => d.accountId)),
+    dealNames(t, actor, docs.flatMap((d) => (d.dealId ? [d.dealId] : []))),
+  ])
+  return docs.map((d) => ({ ...d, accountName: accounts.get(d.accountId) ?? null, dealName: d.dealId ? deals.get(d.dealId) ?? null : null }))
+}
+
+/** A page of documents without their items. Newest first. */
+export async function listDocuments(t: Queryable, actor: Actor, entityId: string, f: DocumentFilter) {
+  await requireEntity(t, entityId)
+  const p = new Params()
+  const where = documentWhere(p, entityId, f)
+  const { rows } = await t.query<DocumentSummary>(
+    `SELECT ${summaryColumns} FROM accounting_documents WHERE ${where}
+      ORDER BY entry_on DESC, created_at DESC, id LIMIT ${p.add(f.limit)} OFFSET ${p.add(f.offset)}`, p.values)
+  const c = new Params()
+  const { rows: [count] } = await t.query<{ n: number }>(`SELECT count(*)::int AS n FROM accounting_documents WHERE ${documentWhere(c, entityId, f)}`, c.values)
+  return { documents: await withNames(t, actor, rows), total: count!.n }
+}
+
+/** One document with its items and names, for the API. */
+export async function documentDetail(t: Queryable, actor: Actor, entityId: string, id: string): Promise<DocumentRow> {
+  await requireEntity(t, entityId)
+  return (await withNames(t, actor, [await readDocument(t, entityId, id)]))[0]!
 }
 
 export async function readDocument(t: Queryable, entityId: string, id: string, lock = false): Promise<DocumentRow> {
   const { rows: [doc] } = await t.query<DocumentRow>(
-    `SELECT ${columns} FROM accounting_documents WHERE entity_id=$1 AND id=$2 ${lock ? 'FOR UPDATE' : ''}`, [entityId, id])
+    `SELECT ${columns} FROM accounting_documents WHERE entity_id=$1 AND id=$2 ${lock ? 'FOR UPDATE OF accounting_documents' : ''}`, [entityId, id])
   if (!doc) throw notFound('document')
   return doc
 }
@@ -123,7 +196,10 @@ export async function createDocument(t: Queryable, actor: Actor, entityId: strin
       String(net), String(tax), String(net + tax), mapping.id, rateId, JSON.stringify(body)])
   await audit(t, {
     action: 'document.created', actorId: actor.userId, targetType: 'document', targetId: doc!.id, ip,
-    changes: { kind: [null, body.kind], totalMinor: [null, String(net + tax)], mappingId: [null, mapping.id], taxRateId: [null, rateId] },
+    changes: {
+      kind: [null, body.kind], totalMinor: [null, String(net + tax)], mappingId: [null, mapping.id], taxRateId: [null, rateId],
+      accountId: [null, body.accountId], dealId: [null, body.dealId ?? null], entryOn: [null, body.entryOn], appliesTo: [null, body.appliesTo ?? null],
+    },
   })
   return { created: true, document: await readDocument(t, entityId, doc!.id) }
 }
@@ -131,11 +207,15 @@ export async function createDocument(t: Queryable, actor: Actor, entityId: strin
 export async function approveDocument(t: Queryable, actor: Actor, entityId: string, id: string, version: number, ip?: string) {
   if (!actor.caps.accountingClose) throw forbidden()
   const doc = await readDocument(t, entityId, id, true)
+  if (doc.status === 'voided') throw new HttpError(409, 'This document is voided.')
   if (doc.version !== version) throw new HttpError(409, 'Document version changed.')
   if (doc.creator === actor.userId) throw forbidden()
   if (!approvalKinds.has(doc.kind) || doc.approver) throw new HttpError(409, 'Document does not need approval.')
   await t.query('UPDATE accounting_documents SET approver=$2, version=version+1 WHERE id=$1', [id, actor.userId])
-  await audit(t, { action: 'document.approved', actorId: actor.userId, targetType: 'document', targetId: id, ip })
+  await audit(t, {
+    action: 'document.approved', actorId: actor.userId, targetType: 'document', targetId: id, ip,
+    changes: { kind: doc.kind, totalMinor: doc.totalMinor, accountId: doc.accountId, status: [doc.status, 'approved'] },
+  })
   return readDocument(t, entityId, id)
 }
 
@@ -147,12 +227,14 @@ export async function approveDocument(t: Queryable, actor: Actor, entityId: stri
 export async function postDocument(t: Queryable, actor: Actor, entityId: string, id: string, version: number, ip?: string) {
   if (!actor.caps.journalPost) throw forbidden()
   const doc = await readDocument(t, entityId, id, true)
+  if (doc.status === 'voided') throw new HttpError(409, 'This document is voided.')
   if (doc.journalId) return doc
   if (doc.version !== version) throw new HttpError(409, 'Document version changed.')
   if (approvalKinds.has(doc.kind) && !doc.approver) throw new HttpError(409, 'Independent approval required.')
   const appliesTo = doc.payload.appliesTo
   if (appliesTo) {
     const target = await readDocument(t, entityId, appliesTo, true)
+    if (target.status === 'voided') throw new HttpError(409, 'The target document is voided.')
     if (!target.journalId || target.kind !== (doc.kind === 'receipt' ? 'invoice' : 'bill')
       || target.accountId !== doc.accountId || target.entryOn > doc.entryOn) {
       throw new HttpError(409, 'Choose a posted matching document for this account and date.')
@@ -161,7 +243,7 @@ export async function postDocument(t: Queryable, actor: Actor, entityId: string,
     if (reversed.rows.length) throw new HttpError(409, 'The target posting has been reversed.')
     const { rows: [used] } = await t.query<{ amount: string }>(
       `SELECT COALESCE(sum(total_minor),0)::text AS amount FROM accounting_documents
-        WHERE entity_id=$1 AND journal_id IS NOT NULL AND payload->>'appliesTo'=$2
+        WHERE entity_id=$1 AND journal_id IS NOT NULL AND voided_at IS NULL AND payload->>'appliesTo'=$2
           AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_id=accounting_documents.journal_id)`, [entityId, target.id])
     if (BigInt(used!.amount) + BigInt(doc.totalMinor) > BigInt(target.totalMinor)) throw new HttpError(409, 'Allocation exceeds balance.')
   }
@@ -174,7 +256,69 @@ export async function postDocument(t: Queryable, actor: Actor, entityId: string,
   await t.query('UPDATE accounting_documents SET journal_id=$2, number=$3, version=version+1 WHERE id=$1', [id, journal.id, counter!.last_number])
   await audit(t, {
     action: 'document.posted', actorId: actor.userId, targetType: 'document', targetId: id, ip,
-    changes: { number: [null, counter!.last_number], journalId: [null, journal.id] },
+    changes: {
+      number: [null, counter!.last_number], journalId: [null, journal.id], kind: doc.kind, totalMinor: doc.totalMinor,
+      status: [doc.status, 'posted'],
+    },
+  })
+  return readDocument(t, entityId, id)
+}
+
+export const voidInput = z.strictObject({
+  requestId: documentId, version, voidOn: isoDate, reason: line(500, 'Reason').min(1),
+})
+export type VoidInput = z.infer<typeof voidInput>
+
+/**
+ * Voids a document. It keeps its row and number. A draft or approved document that was never
+ * posted just gets the void columns. A posted one is reversed in full by a journal dated voidOn.
+ * Lock order: the document, the settlement query (its own statement), the journal. The number
+ * counter is never touched, so a number is not reused. A retry of the same void returns the
+ * voided document.
+ */
+export async function voidDocument(t: Queryable, actor: Actor, entityId: string, id: string, input: VoidInput, today: string, ip?: string) {
+  if (!actor.caps.journalPost && !actor.caps.accountingClose) throw forbidden()
+  const doc = await readDocument(t, entityId, id, true)
+  if (doc.status === 'voided') {
+    let same = doc.voidedBy === actor.userId && doc.voidReason === input.reason && doc.version === input.version + 1
+    if (same && doc.voidJournalId) {
+      const { rows } = await t.query(
+        'SELECT 1 FROM journal_entries WHERE entity_id=$1 AND id=$2 AND request_id=$3 AND created_by=$4 AND entry_on=$5::date',
+        [entityId, doc.voidJournalId, input.requestId, actor.userId, input.voidOn])
+      same = rows.length > 0
+    }
+    if (!same) throw new HttpError(409, 'This document is already voided.')
+    return readDocument(t, entityId, id)
+  }
+  if (doc.version !== input.version) throw new HttpError(409, 'Document version changed.')
+  let voidJournalId: string | null = null
+  if (doc.journalId) {
+    if (!actor.caps.accountingClose) throw forbidden()
+    if (input.voidOn > today) {
+      throw new HttpError(400, 'Check the highlighted fields.', { fields: { voidOn: `The void date cannot be after today, ${today}.` } })
+    }
+    if (input.voidOn < doc.entryOn) {
+      throw new HttpError(400, 'Check the highlighted fields.', { fields: { voidOn: `The void date cannot be before the document date, ${doc.entryOn}.` } })
+    }
+    if (doc.kind === 'invoice' || doc.kind === 'bill') {
+      const { rows: live } = await t.query(
+        `SELECT 1 FROM accounting_documents WHERE entity_id=$1 AND journal_id IS NOT NULL AND voided_at IS NULL
+            AND payload->>'appliesTo'=$2 LIMIT 1`, [entityId, id])
+      if (live.length) throw new HttpError(409, 'Void the receipt or bill payment first.')
+    }
+    const memo = `Void ${doc.kind} ${doc.number}: ${input.reason}`.slice(0, 500)
+    const { journal } = await reverseJournalForVoid(t, actor, entityId, doc.journalId, { requestId: input.requestId, entryOn: input.voidOn, memo }, ip)
+    voidJournalId = journal.id
+  }
+  await t.query(
+    'UPDATE accounting_documents SET voided_at=now(), voided_by=$2, void_journal_id=$3, void_reason=$4, version=version+1 WHERE id=$1',
+    [id, actor.userId, voidJournalId, input.reason])
+  await audit(t, {
+    action: 'document.voided', actorId: actor.userId, targetType: 'document', targetId: id, ip,
+    changes: {
+      status: [doc.status, 'voided'], number: doc.number, journalId: doc.journalId, voidJournalId, kind: doc.kind,
+      totalMinor: doc.totalMinor, voidOn: input.voidOn, reason: input.reason,
+    },
   })
   return readDocument(t, entityId, id)
 }

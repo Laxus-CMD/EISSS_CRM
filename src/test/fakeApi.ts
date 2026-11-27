@@ -32,3 +32,14 @@ export function meFor(roles: Role[], hasReports = false, name = 'Test Person') {
     caps: capabilities(roles, hasReports),
   }
 }
+
+/** A document as the list returns it. Override only what a test cares about. */
+export function documentFixture(over: Record<string, unknown> = {}) {
+  return {
+    id: 'd0000000-0000-4000-8000-000000000001', kind: 'invoice', status: 'draft', accountId: 'c1', accountName: 'Fixture customer',
+    dealId: null, dealName: null, entryOn: '2026-11-10', dueOn: null, memo: 'Fixture invoice', appliesTo: null,
+    creator: '00000000-0000-4000-8000-000000000001', approver: null, journalId: null, number: null,
+    netMinor: '100000', taxMinor: '0', totalMinor: '100000', version: 1, voidedAt: null, voidJournalId: null, voidReason: null,
+    isSample: true, settledMinor: null, ...over,
+  }
+}

@@ -159,6 +159,18 @@ export async function requireBillableAccount(t: Queryable, actor: Actor, id: str
   return a
 }
 
+/**
+ * For accounting: the names of accounts, in one query. An account the actor may not see (or that
+ * does not exist) is missing from the answer, so callers show no name rather than leak one.
+ */
+export async function accountNames(t: Queryable, actor: Actor, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const p = new Params([[...new Set(ids)]])
+  const { rows } = await t.query<{ id: string; name: string }>(
+    `SELECT a.id, a.name FROM accounts a WHERE a.id = ANY($1::uuid[]) AND ${accountsVisible(actor, p)}`, p.values)
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
 /** Owners must be active users who work accounts. */
 const OWNER_ROLES = ['sales_rep', 'sales_manager', 'director']
 

@@ -154,6 +154,19 @@ export async function requireDealOfAccount(t: Queryable, actor: Actor, dealId: s
   return deal
 }
 
+/**
+ * For accounting: deal names in one query, under the same account row rules as getDeal. A deal
+ * the actor may not see is missing from the answer.
+ */
+export async function dealNames(t: Queryable, actor: Actor, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const p = new Params([[...new Set(ids)]])
+  const { rows } = await t.query<{ id: string; name: string }>(
+    `SELECT d.id, d.name FROM deals d JOIN accounts a ON a.id = d.account_id
+      WHERE d.id = ANY($1::uuid[]) AND ${accountsVisible(actor, p)}`, p.values)
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
 async function stageKind(t: Queryable, stageId: string): Promise<StageKind> {
   // Hold the destination active through the deal write.
   const { rows } = await t.query<{ kind: StageKind }>('SELECT kind FROM deal_stages WHERE id = $1 AND archived_at IS NULL FOR SHARE', [stageId])

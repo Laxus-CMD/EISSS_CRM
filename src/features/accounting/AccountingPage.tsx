@@ -12,6 +12,7 @@ import { navigate, type Route } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useAuthStore } from '@/store/useAuthStore'
 import { ChartConfig, MappingConfig, TaxRateConfig } from './Config'
+import { Documents } from './Documents'
 import { Reports } from './Reports'
 
 interface Entity { id: string; name: string; currency: string; isSample: boolean }
@@ -23,10 +24,11 @@ interface Journal { id: string; memo: string; entryOn: string; lines: Line[] }
 const base = '/accounting/entities'
 const input = 'border border-line bg-surface rounded px-2 py-1 text-ink'
 
-type Tab = 'periods' | 'journals' | 'chart' | 'tax-rates' | 'mappings' | 'reports'
+type Tab = 'periods' | 'journals' | 'documents' | 'chart' | 'tax-rates' | 'mappings' | 'reports'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'periods', label: 'Periods' },
   { value: 'journals', label: 'Journals' },
+  { value: 'documents', label: 'Documents' },
   { value: 'chart', label: 'Chart of accounts' },
   { value: 'tax-rates', label: 'Tax rates' },
   { value: 'mappings', label: 'Posting mappings' },
@@ -41,7 +43,7 @@ export default function AccountingPage({ route }: { route: Route }) {
     <>
       <PageHeader
         title="Accounting"
-        subtitle="Periods, journals, the chart of accounts, tax rates, posting mappings and reports. Amounts are in PHP."
+        subtitle="Periods, journals, documents, the chart of accounts, tax rates, posting mappings and reports. Amounts are in PHP."
         actions={
           entities.data && entities.data.entities.length > 1 && entity ? (
             <Label label="Legal entity">
@@ -95,6 +97,7 @@ function Ledger({ entity, tab }: { entity: Entity; tab: Tab }) {
       </Card>
     )
   }
+  if (tab === 'documents') return <Documents path={path} sample={entity.isSample} accounts={setup.data.accounts} />
   return <Periods path={path} setup={setup.data} canManage={Boolean(caps?.accountingClose)} reload={setup.reload} />
 }
 
@@ -202,7 +205,7 @@ function Journals({ path, accounts, canPost, canReverse }: { path: string; accou
         setMessage('Journal posted.')
       }
       show(result.journal)
-    } catch (e) { setMessage(String(e)) } finally { setBusy(false) }
+    } catch (e) { setMessage(e instanceof ApiError ? e.message : 'Could not save.') } finally { setBusy(false) }
   }
   const fields = <><label>Posting date <input className={input} required type="date" name="date" /></label> <label>Memo <input className={input} required maxLength={500} name="memo" /></label></>
   return <div className="space-y-4">

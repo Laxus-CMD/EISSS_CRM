@@ -103,11 +103,24 @@ export function postJournal(t: Queryable, actor: Actor, entityId: string, input:
   return writeJournal(t, actor, entityId, input, null, ip)
 }
 
-export async function reverseJournal(t: Queryable, actor: Actor, entityId: string, id: string, input: Omit<JournalInput, 'lines'>, ip?: string) {
-  if (!actor.caps.accountingClose) throw forbidden()
+/**
+ * Reverses a journal in full. No role check and no document check: only voidDocument calls this
+ * directly, after its own checks.
+ */
+export async function reverseJournalForVoid(t: Queryable, actor: Actor, entityId: string, id: string, input: Omit<JournalInput, 'lines'>, ip?: string) {
   const original = await getJournal(t, entityId, id)
   const lines = original.lines.map((line) => ({ accountId: line.accountId, debitMinor: line.creditMinor, creditMinor: line.debitMinor }))
   return writeJournal(t, actor, entityId, { ...input, lines }, id, ip)
+}
+
+/** The public reversal. A journal that belongs to a document changes only by voiding the document. */
+export async function reverseJournal(t: Queryable, actor: Actor, entityId: string, id: string, input: Omit<JournalInput, 'lines'>, ip?: string) {
+  if (!actor.caps.accountingClose) throw forbidden()
+  const { rows } = await t.query(
+    'SELECT 1 FROM accounting_documents WHERE entity_id = $1 AND (journal_id = $2 OR void_journal_id = $2)', [entityId, id],
+  )
+  if (rows.length) throw new HttpError(409, 'This journal belongs to a document. Void the document instead.')
+  return reverseJournalForVoid(t, actor, entityId, id, input, ip)
 }
 
 export async function closePeriod(t: Queryable, actor: Actor, entityId: string, id: string, version: number, ip?: string) {

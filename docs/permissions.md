@@ -40,6 +40,11 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 | Accounting periods, journals, chart of accounts, tax rates, posting mappings and reports read | no | no | no | no | yes | yes | no | no | yes | no |
 | Post manual journals | no | no | no | no | yes | no | no | no | no | no |
 | Reverse journals, close a period, add the next period | no | no | no | no | no | yes | no | no | no | no |
+| Documents list and detail | no | no | no | no | yes | yes | no | no | yes | no |
+| Create and post documents (sample entities) | no | no | no | no | yes | no | no | no | no | no |
+| Approve bills, receipts and bill payments (not your own) | no | no | no | no | no | yes | no | no | no | no |
+| Void a draft or approved document that was never posted | no | no | no | no | yes | yes | no | no | no | no |
+| Void a posted document (reverses its journal) | no | no | no | no | no | yes | no | no | no | no |
 | Chart of accounts, tax rates and posting mappings add and edit | no | no | no | no | no | yes | no | no | no | no |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
