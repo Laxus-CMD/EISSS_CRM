@@ -1,0 +1,50 @@
+# Backend
+
+Express 5, Helmet and strict Zod schemas on PostgreSQL 15+ (PGlite for local work and tests). Node runs the TypeScript directly.
+
+## Security
+
+- **Passwords:** scrypt (N=2^17, r=8, p=1, 64-byte key, 16-byte salt), stored as `scrypt$N$r$p$salt$hash`, upgraded on sign-in when the cost rises. 12 to 128 characters, a short block list, no composition rules. Unknown emails still run scrypt so timing does not reveal them. Ten failures in a row lock sign-in for 15 minutes. Wrong password, unknown email and turned-off access all get the same message.
+- **Sessions:** see [decisions.md](decisions.md). Sign-out, sign out everywhere, password change (other devices), password reset and turning off access all delete sessions.
+- **Rate limits:** sign-in per IP (30 per 15 minutes) and per email (10 per 15 minutes), stored in the database so every instance shares them.
+- **Input:** every body goes through a strict schema, so unknown keys such as `"role": "admin"` get 400. Bodies are capped at 32 KB. All SQL is parameterized; column names in updates come from code maps, never from input.
+- **Headers:** `default-src 'none'` CSP, `nosniff`, no `X-Powered-By`, `Cache-Control: no-store`, HSTS in production.
+- **Logs:** request logs keep method, path, status and time only. Postgres error details (which can hold row data) are stripped before logging.
+- **Secrets:** none in code. `npm run build` fails if the bundle holds a secret or a private env value, and a test scans every tracked file.
+
+## Tables
+
+| Table | Purpose |
+| --- | --- |
+| `roles`, `user_roles` | Ten roles; a user can hold several |
+| `users` | Logins: email (unique, case-insensitive), name, password hash, active flag, version |
+| `sessions` | SHA-256 of each token, with idle and absolute expiry |
+| `rate_limits` | Hashed limiter keys |
+| `audit_log` | Append-only: actor, action, target type and id, changes, IP, time |
+| `departments` | Names, unique among open ones |
+| `employees` | Name, work email, department, job title, manager, status, linked login. A trigger refuses manager loops |
+| `accounts` | Companies: customer and/or supplier flags, owner, contact details, notes, archive, version |
+| `contacts` | People at an account, archive, version |
+
+`employee_subtree(id)` returns everyone below an employee. Team scopes use it.
+
+## PostgreSQL versus PGlite
+
+One migration chain serves both. Tests use in-memory PGlite by default. `npm run test:pg` (and the CI `postgres` job) runs the same server tests on real PostgreSQL, one file at a time, after dropping the schema.
+
+What PGlite alone cannot prove, and what the Postgres run adds:
+
+| Behavior | PGlite | PostgreSQL run |
+| --- | --- | --- |
+| Two saves from one version cannot both win | Proven, but requests run one after another | Truly parallel requests (5 at once on a user, 4 on an account) |
+| Advisory lock on manager changes, `FOR UPDATE` on admin guards | Runs, but nothing contends | Contention is real |
+| Audit trigger blocks UPDATE, DELETE, TRUNCATE | Proven | Proven |
+| Revoking UPDATE and DELETE on `audit_log` from the app role | Cannot test (runs as superuser) | Not tested yet: needs a separate app role, set up at deploy |
+| Pooling, timeouts, TLS (`sslmode`), collation and ILIKE on the host's locale, query plans | Not covered | Partly (default container locale only) |
+
+## Before real data
+
+1. Managed Postgres with daily snapshots and point-in-time recovery, plus independent encrypted dumps.
+2. A restore drill into staging, then sign in and check the audit log. A backup never restored is only a hope.
+3. A dedicated app role that owns nothing it does not need, with UPDATE and DELETE revoked on `audit_log`.
+4. `NODE_ENV=production`, `APP_ORIGIN`, `TRUST_PROXY`, TLS, and a real admin from `db:create-admin`. No `.test` users.

@@ -9,7 +9,7 @@ if (!url || !/^postgres(ql)?:\/\//.test(url)) {
   console.error('Set TEST_DATABASE_URL to a throwaway postgres:// database first.')
   process.exit(1)
 }
-const result = spawnSync('npx', ['vitest', 'run', '--passWithNoTests', 'server'], {
+const result = spawnSync('npx', ['vitest', 'run', '--no-file-parallelism', '--passWithNoTests', 'server'], {
   stdio: 'inherit',
   shell: process.platform === 'win32',
   env: { ...process.env, TEST_DATABASE_URL: url },

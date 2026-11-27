@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { auditFor, person, startHarness, type Harness, type Person } from '../../test/harness.ts'
+import { auditFor, onPostgres, person, startHarness, type Harness, type Person } from '../../test/harness.ts'
 
 /**
  *   boss (employee)
@@ -142,5 +142,25 @@ describe('departments', () => {
     expect((await hr.as.post(`/departments/${d.id}/archive`, { version: d.version })).status).toBe(400)
     await hr.as.patch(`/employees/${e.id}`, { version: e.version, departmentId: null })
     expect((await hr.as.post(`/departments/${d.id}/archive`, { version: d.version })).status).toBe(200)
+  })
+})
+
+describe.runIf(onPostgres)('on PostgreSQL', () => {
+  it('never lets two opposite manager changes at once build a loop', async () => {
+    for (let round = 0; round < 5; round++) {
+      const a = (await hr.as.post('/employees', { fullName: `Loop A ${round}`, workEmail: `loop.a${round}@harness.test` })).json.employee
+      const b = (await hr.as.post('/employees', { fullName: `Loop B ${round}`, workEmail: `loop.b${round}@harness.test` })).json.employee
+      const hr2 = await person(h, ['hr'])
+      const results = await Promise.all([
+        hr.as.patch(`/employees/${a.id}`, { version: a.version, managerId: b.id }),
+        hr2.as.patch(`/employees/${b.id}`, { version: b.version, managerId: a.id }),
+      ])
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400])
+      const { rows } = await h.db.query<{ n: number }>(
+        'SELECT count(*)::int AS n FROM employees WHERE (id = $1 AND manager_id = $2) OR (id = $2 AND manager_id = $1)',
+        [a.id, b.id],
+      )
+      expect(rows[0]!.n).toBe(1)
+    }
   })
 })

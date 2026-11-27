@@ -3,6 +3,7 @@ import { Briefcase, House, ShieldCheck, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
 import OverviewPage from '@/app/OverviewPage'
+import { SearchBox } from '@/app/SearchBox'
 import { Sidebar, type MenuItem } from '@/app/Sidebar'
 import { ToastHost } from '@/app/ToastHost'
 import { Loading } from '@/components/ui/States'
@@ -64,7 +65,7 @@ export default function App() {
 
   return (
     <div className="grid min-h-svh grid-cols-[minmax(0,1fr)] lg:grid-cols-[264px_minmax(0,1fr)]">
-      <Sidebar page={page} menu={pages} account={<AccountControls />} />
+      <Sidebar page={page} menu={pages} search={<SearchBox />} account={<AccountControls />} />
       <main className="min-w-0 px-4 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-9 lg:pb-14 xl:px-12">
         <div key={page} className="mx-auto max-w-[1180px] animate-[fade-in_200ms_ease-out]">
           {current.render(route)}

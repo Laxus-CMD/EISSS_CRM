@@ -7,6 +7,8 @@ import { accountRoutes } from './core/accounts/routes.ts'
 import { auditRoutes } from './core/audit/routes.ts'
 import { contactRoutes } from './core/contacts/routes.ts'
 import { departmentRoutes, employeeRoutes } from './core/employees/routes.ts'
+import { overviewRoutes } from './core/overview/routes.ts'
+import { searchRoutes } from './core/search/routes.ts'
 import { userRoutes } from './core/users/routes.ts'
 import type { Db } from './db.ts'
 import { csrfGuard, errorHandler, HttpError, httpsOnly, loadSession, requireAuth } from './http.ts'
@@ -72,6 +74,11 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/contacts', contactRoutes(db))
   app.use('/api/employees', employeeRoutes(db))
   app.use('/api/departments', departmentRoutes(db))
+  app.use('/api/search', searchRoutes(db))
+  app.use('/api/overview', overviewRoutes(db))
+  app.get('/api/config', (_req, res) => {
+    res.json({ timeZone: config.COMPANY_TIMEZONE })
+  })
   app.use('/api', () => {
     throw new HttpError(404, 'Not found.')
   })

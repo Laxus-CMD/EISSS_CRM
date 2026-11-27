@@ -1,0 +1,43 @@
+# Architecture
+
+One app, one database, clear modules. No microservices.
+
+```
+Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
+                                        │ helmet, no-store, httpsOnly, csrfGuard, loadSession, json(32kb), requireAuth
+                                        ├─ auth/       sign-in provider, sessions
+                                        ├─ core/users  admin only
+                                        ├─ core/accounts ── core/contacts (through accounts' functions)
+                                        ├─ core/employees + departments
+                                        ├─ core/search, core/overview (read through the modules' WHERE builders)
+                                        └─ core/audit  (written by every module inside its own transaction)
+                                       PostgreSQL (PGlite locally)
+```
+
+## Rules of the codebase
+
+- **The server owns business data.** Zustand stores hold UI state only: theme, toast, save status, who is signed in. Nothing about accounts or people is written to the browser. Only the theme choice is.
+- **Modules talk through functions.** Contacts check their account with `requireEditableAccount()` from the accounts module and never query its table to decide access. Search and Overview use each module's exported `…Where()` and `count…()` functions, so a count always equals its list.
+- **One place per rule.** Roles and capabilities: `shared/access.ts`. Row scopes: `server/access/scope.ts`. Due groups: `shared/due.ts`. Focus banner order: `src/features/overview/focus.ts`.
+- **Pure business rules take the time as input.** `dueGroup(due, now, timeZone)`, `focusFor(...)`, `capabilities(roles, hasReports)`.
+- **Thin components.** Pages load through `useLoad` (loading, ready and error stay apart) and save through `useVersionedSave` (tracks the sidebar status, keeps input on a 409).
+- **Every mutation is one transaction:** permission checks, the versioned write and the audit entry. If any step throws, nothing is kept.
+
+## Sign-in
+
+`server/auth/provider.ts` defines an `AuthProvider`. Email and password is the only one now. Company SSO (Google or OpenID Connect) is a second provider that verifies its token on the server, finds the user by a linked identity (an `auth_identities` table added then) and returns the same result. Sessions, roles and the audit log do not change.
+
+## Save status
+
+`useSaveStore.track(key, label, fn)` wraps every save. The sidebar shows **All changes saved**, **Saving…** or **Not saved** in words. A failure stays until the same record saves or the person dismisses it, and it leads the Overview focus banner.
+
+## Screens
+
+| Route | Page |
+| --- | --- |
+| `#/overview` | Focus banner, action items, due work layout, counts, accounts by owner (chart and table) |
+| `#/accounts`, `#/accounts/<id>` | Account list, Customer 360 |
+| `#/employees`, `#/employees/<id>`, `#/employees/departments` | Employee records, departments (HR) |
+| `#/admin`, `#/admin/audit` | Users and roles, audit log |
+
+Below the `lg` breakpoint the sidebar becomes a header with search and a bottom tab bar.
