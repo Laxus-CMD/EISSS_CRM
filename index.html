@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f1f5f9" />
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/themes.css" />
+    <title>EISSS CRM</title>
+    <script>
+      // Apply the saved theme before the first paint so there is no flash.
+      // Keep in sync with src/store/useThemeStore.ts and src/lib/themes.ts. Tested in tests/themes.test.ts.
+      var id = 'navy-light'
+      try {
+        var saved = (JSON.parse(localStorage.getItem('eisss-crm.theme') || 'null') || {}).state || {}
+        var family = /^(navy|monochrome|matcha|coffee|pink)$/.test(saved.family) ? saved.family : 'navy'
+        var pref = saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : 'system'
+        var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        id = family + (dark ? '-dark' : '-light')
+      } catch (e) {}
+      document.documentElement.dataset.theme = id
+      // The color of the browser's own bar on phones: --bg-page of each theme.
+      var page = {
+        'matcha-light': '#f3f7f2',
+        'matcha-dark': '#111a13',
+        'monochrome-light': '#fafafa',
+        'monochrome-dark': '#0a0a0a',
+        'pink-light': '#fff5f7',
+        'pink-dark': '#1f0f17',
+        'coffee-light': '#f7f3ee',
+        'coffee-dark': '#18120e',
+        'navy-light': '#f1f5f9',
+        'navy-dark': '#0b132b',
+      }
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', page[id])
+    </script>
+  </head>
+  <body>
+    <div id="root"><noscript>EISSS CRM needs JavaScript to run.</noscript></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
