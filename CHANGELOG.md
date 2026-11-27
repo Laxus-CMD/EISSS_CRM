@@ -11,11 +11,17 @@ Notable changes to EISSS CRM. Newest first.
 - Server logic for documents, effective-dated tax rates and reports, not mounted yet. It waits for posting mappings and calculated tax. Uses a synthetic sample entity only. (0fc9a8d)
 - Chart of accounts and tax rate screens. Finance approvers edit them and add the next period. (226982c)
 - Ledger reports shown as tables with exact BigInt totals. Aging waits for posted documents. (226982c)
+- Posting mappings screen. Each legal entity has dated mappings that name the accounts each document kind posts to. Finance approvers edit them. (c815c5f)
+- Tax rates have a rounding setting, per line or per document, with no default. A rate without rounding cannot be used on a document. (c815c5f)
 
 ### Changed
 
 - Deals list in pages of 50 on the pipeline board and in Customer 360. (790e8b4)
 - Accounts with postings keep their code and classification, even when an edit races a posting. Used tax rates change only by a new dated row. Config audits keep before and after values. (226982c)
+- A document pins its posting mapping and tax rate when it is created. Posting builds the journal only from them. (c815c5f)
+- The server works out tax. The client sends net amounts and a tax code, never journal lines or tax. The documents API stays off until slice 3.3. (c815c5f)
+- A new tax rate or mapping must start after the latest document that used the old one. Config edits and documents share locks, so a new row is never missed or backdated. (c815c5f)
+- Accounting checks customers, suppliers and deals through CRM functions. (c815c5f)
 
 ### Fixed
 
