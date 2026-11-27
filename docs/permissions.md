@@ -24,7 +24,7 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 | Leads list, detail, search | 403 | own | team | all | all | all | all | 403 | all | 403 |
 | Leads create, edit, archive, convert | no | own | team | no | no | no | no | no | no | no |
 | Leads change owner | no | no | inside team | all | no | no | no | no | no | no |
-| Activities and follow-ups | follow their lead or account; the assignee can always close theirs | | | | | | | | | |
+| Activities and follow-ups | Follow the lead or account's permissions. An assignee with read access can also complete or reopen their own follow-up. | | | | | | | | | |
 | Deal stages read | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | Deal stages add, rename, reorder, archive | no | no | yes | yes | no | no | no | no | no | yes |
 | CSV import of accounts and contacts | no | no | team | no | no | no | no | no | no | all owners |

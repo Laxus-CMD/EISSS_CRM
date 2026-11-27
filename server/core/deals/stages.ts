@@ -1,3 +1,4 @@
+import { accountsVisible, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
 import type { Actor } from '../../sessions.ts'
@@ -21,14 +22,17 @@ export interface StageRecord {
   openDeals: number
 }
 
-export async function listStages(t: Queryable, includeArchived = false): Promise<StageRecord[]> {
+export async function listStages(t: Queryable, actor: Actor, includeArchived = false): Promise<StageRecord[]> {
+  const p = new Params([includeArchived])
+  const visible = accountsVisible(actor, p)
   const { rows } = await t.query<{ id: string; name: string; kind: StageKind; position: number; version: number; archived_at: Date | null; open_deals: number }>(
     `SELECT s.id, s.name, s.kind, s.position, s.version, s.archived_at,
-            (SELECT count(*)::int FROM deals d WHERE d.stage_id = s.id AND d.archived_at IS NULL) AS open_deals
+            (SELECT count(*)::int FROM deals d JOIN accounts a ON a.id = d.account_id
+              WHERE d.stage_id = s.id AND d.archived_at IS NULL AND a.archived_at IS NULL AND ${visible}) AS open_deals
        FROM deal_stages s
       WHERE $1 OR s.archived_at IS NULL
       ORDER BY s.archived_at IS NOT NULL, s.position, lower(s.name)`,
-    [includeArchived],
+    p.values,
   )
   return rows.map((r) => ({
     id: r.id,
@@ -41,8 +45,8 @@ export async function listStages(t: Queryable, includeArchived = false): Promise
   }))
 }
 
-export async function getStage(t: Queryable, id: string): Promise<StageRecord> {
-  const s = (await listStages(t, true)).find((x) => x.id === id)
+async function getStage(t: Queryable, actor: Actor, id: string): Promise<StageRecord> {
+  const s = (await listStages(t, actor, true)).find((x) => x.id === id)
   if (!s) throw notFound('stage')
   return s
 }
@@ -68,12 +72,12 @@ export async function createStage(t: Queryable, actor: Actor, name: string, ip?:
     throw uniqueName(err)
   }
   await audit(t, { action: 'stage.created', actorId: actor.userId, targetType: 'deal_stage', targetId: id, changes: { name: [null, name] }, ip })
-  return getStage(t, id)
+  return getStage(t, actor, id)
 }
 
 export async function updateStage(t: Queryable, actor: Actor, id: string, version: number, patch: { name?: string; position?: number }, ip?: string) {
   need(actor)
-  const before = await getStage(t, id)
+  const before = await getStage(t, actor, id)
   if (patch.position !== undefined && before.kind !== 'open') throw new HttpError(400, 'Won and Lost always come last.')
   let rows
   try {
@@ -87,20 +91,27 @@ export async function updateStage(t: Queryable, actor: Actor, id: string, versio
   } catch (err) {
     throw uniqueName(err)
   }
-  if (!rows[0]) throw conflict(await getStage(t, id), 'stage')
+  if (!rows[0]) throw conflict(await getStage(t, actor, id), 'stage')
   const changes: Record<string, unknown> = {}
   if (patch.name !== undefined && patch.name !== before.name) changes.name = [before.name, patch.name]
   if (patch.position !== undefined && patch.position !== before.position) changes.position = [before.position, patch.position]
   await audit(t, { action: 'stage.updated', actorId: actor.userId, targetType: 'deal_stage', targetId: id, changes, ip })
-  return getStage(t, id)
+  return getStage(t, actor, id)
 }
 
 /** An open stage with deals in it cannot be archived: they would have nowhere to show. */
 export async function setStageArchived(t: Queryable, actor: Actor, id: string, version: number, archived: boolean, ip?: string) {
   need(actor)
-  const before = await getStage(t, id)
+  if (archived) {
+    // Serialize archive checks and wait for in-flight deal assignments before counting.
+    await t.query("SELECT id FROM deal_stages WHERE kind = 'open' AND archived_at IS NULL ORDER BY id FOR UPDATE")
+  }
+  const before = await getStage(t, actor, id)
   if (before.kind !== 'open') throw new HttpError(400, 'Won and Lost cannot be archived. Rename them instead.')
-  if (archived && before.openDeals > 0) throw new HttpError(400, `Move the ${before.openDeals} deals in this stage first.`)
+  if (archived) {
+    const { rows: occupied } = await t.query('SELECT 1 FROM deals WHERE stage_id = $1 AND archived_at IS NULL LIMIT 1', [id])
+    if (occupied.length) throw new HttpError(400, 'Move the active deals in this stage first.')
+  }
   let rows
   try {
     rows = (
@@ -113,11 +124,11 @@ export async function setStageArchived(t: Queryable, actor: Actor, id: string, v
   } catch (err) {
     throw uniqueName(err)
   }
-  if (!rows[0]) throw conflict(await getStage(t, id), 'stage')
+  if (!rows[0]) throw conflict(await getStage(t, actor, id), 'stage')
   if (archived) {
     const { rows: left } = await t.query<{ n: number }>("SELECT count(*)::int AS n FROM deal_stages WHERE kind = 'open' AND archived_at IS NULL")
     if (left[0]!.n === 0) throw new HttpError(400, 'Keep at least one open stage.')
   }
   await audit(t, { action: archived ? 'stage.archived' : 'stage.restored', actorId: actor.userId, targetType: 'deal_stage', targetId: id, ip })
-  return getStage(t, id)
+  return getStage(t, actor, id)
 }

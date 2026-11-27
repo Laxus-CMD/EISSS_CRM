@@ -75,7 +75,16 @@ export interface Activity {
   archivedAt: string | null
   createdAt: string
   canEdit: boolean
+  canComplete: boolean
 }
+
+export interface DealTotal {
+  deals: number
+  totalMinor: number
+  withAmount: number
+}
+
+export const DEAL_PAGE_SIZE = 50
 
 export interface ImportRow {
   line: number
@@ -136,7 +145,8 @@ export const crmApi = {
   archiveStage: (id: string, version: number) => post<{ stage: Stage }>(`/stages/${id}/archive`, { version }),
   restoreStage: (id: string, version: number) => post<{ stage: Stage }>(`/stages/${id}/restore`, { version }),
 
-  deals: (f: { account?: string; q?: string; kind?: StageKind }) => get<{ deals: Deal[]; total: number }>(`/deals${qs({ ...f, limit: 500 })}`),
+  deals: (f: { account?: string; stage?: string; offset?: number }) =>
+    get<{ deals: Deal[]; total: number; totals: Partial<Record<StageKind, DealTotal>> }>(`/deals${qs({ ...f, limit: DEAL_PAGE_SIZE })}`),
   deal: (id: string) => get<{ deal: Deal }>(`/deals/${id}`),
   createDeal: (body: DealFields) => post<{ deal: Deal }>('/deals', body),
   updateDeal: (id: string, version: number, body: Partial<DealFields>) => patch<{ deal: Deal }>(`/deals/${id}`, { version, ...body }),

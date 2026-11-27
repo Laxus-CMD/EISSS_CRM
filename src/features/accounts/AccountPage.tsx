@@ -213,7 +213,7 @@ export default function AccountPage({ id }: { id: string }) {
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <AccountDeals accountId={a.id} canAdd={a.canEdit && !a.archivedAt} />
+        <AccountDeals key={a.id} accountId={a.id} canAdd={a.canEdit && !a.archivedAt} />
         <ActivityPanel parent={{ accountId: a.id }} canAdd={a.canEdit && !a.archivedAt} />
       </div>
 

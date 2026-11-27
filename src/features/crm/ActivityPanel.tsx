@@ -140,7 +140,7 @@ export function ActivityPanel({ parent, canAdd, title = 'Activities and follow-u
               const group = a.dueOn && !a.doneAt && tz ? dueGroup(a.dueOn, now, tz) : null
               return (
                 <li key={a.id} className="flex items-start gap-3 rounded-xl px-2 py-2 hover:bg-fill">
-                  {a.dueOn && a.canEdit ? (
+                  {a.dueOn && (a.canEdit || a.canComplete) ? (
                     <CheckButton checked={Boolean(a.doneAt)} onChange={() => void toggle(a)} label={a.doneAt ? `Reopen ${a.subject}` : `Mark ${a.subject} done`} />
                   ) : (
                     <span className="size-[22px] shrink-0" />

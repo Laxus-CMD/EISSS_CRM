@@ -28,7 +28,7 @@ const deal = (over: Record<string, unknown> = {}) => ({
   canEdit: true,
   ...over,
 })
-const SUMMARY = { pipeline: [{ stageId: 's1', name: 'Qualify', deals: 1, totalMinor: 0, withAmount: 0 }], won: { deals: 0, totalMinor: 0, withAmount: 0, since: '2026-11-01T00:00:00Z' } }
+const SUMMARY = { stages: [{ stageId: 's1', name: 'Qualify', deals: 1, totalMinor: 0, withAmount: 0 }], won: { deals: 0, totalMinor: 0, withAmount: 0, since: '2026-11-01T00:00:00Z' } }
 
 beforeEach(() => {
   useAuthStore.setState({ phase: 'checking', me: null, notice: null })
@@ -37,6 +37,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the pipeline board', () => {
+  it('reaches later pages and keeps stage totals independent of the displayed cards', async () => {
+    window.location.hash = '#/deals'
+    const firstPage = Array.from({ length: 50 }, (_, i) => deal({ id: `first-${i}`, name: `Opportunity ${i + 1}` }))
+    fakeApi({
+      'GET /auth/me': () => ({ json: meFor(['leadership']) }),
+      'GET /stages': () => ({ json: { stages: STAGES } }),
+      'GET /deals': (_, url) => ({
+        json: { deals: url.searchParams.get('offset') === '50' ? [deal({ name: 'Later opportunity' })] : firstPage, total: 51 },
+      }),
+      'GET /deals/summary': () => ({ json: { ...SUMMARY, stages: [{ stageId: 's1', deals: 51, totalMinor: 0, withAmount: 0 }] } }),
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect(await screen.findByRole('button', { name: /^Later opportunity/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Qualify stage' })).getByText('51')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+  })
+
   it('moves a deal with the keyboard-friendly Move to menu, and Undo moves it back', async () => {
     window.location.hash = '#/deals'
     let current = deal()

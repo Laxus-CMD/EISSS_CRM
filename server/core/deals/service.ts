@@ -1,3 +1,4 @@
+import { unlinkMovedActivities } from '../activities/service.ts'
 import { accountsEditable, accountsVisible, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
@@ -125,8 +126,14 @@ export async function listDeals(t: Queryable, actor: Actor, f: DealFilter) {
     p.values,
   )
   const c = new Params()
-  const { rows: n } = await t.query<{ n: number }>(`SELECT count(*)::int AS n ${FROM} WHERE ${dealWhere(actor, c, f)}`, c.values)
-  return { deals: rows.map(toRecord), total: n[0]!.n }
+  const { rows: groups } = await t.query<{ kind: StageKind; deals: number; total: string; with_amount: number }>(
+    `SELECT s.kind, count(*)::int AS deals, coalesce(sum(d.amount_minor), 0)::text AS total,
+            count(d.amount_minor)::int AS with_amount
+       ${FROM} WHERE ${dealWhere(actor, c, f)} GROUP BY s.kind`,
+    c.values,
+  )
+  const totals = Object.fromEntries(groups.map((r) => [r.kind, { deals: r.deals, totalMinor: Number(r.total), withAmount: r.with_amount }]))
+  return { deals: rows.map(toRecord), total: groups.reduce((n, r) => n + r.deals, 0), totals }
 }
 
 export async function getDeal(t: Queryable, actor: Actor, id: string): Promise<DealRecord> {
@@ -137,8 +144,9 @@ export async function getDeal(t: Queryable, actor: Actor, id: string): Promise<D
 }
 
 async function stageKind(t: Queryable, stageId: string): Promise<StageKind> {
-  const { rows } = await t.query<{ kind: StageKind }>('SELECT kind FROM deal_stages WHERE id = $1 AND archived_at IS NULL', [stageId])
-  if (!rows[0]) throw new HttpError(400, 'Check the highlighted fields.', { fields: { stageId: 'Pick an open stage.' } })
+  // Hold the destination active through the deal write.
+  const { rows } = await t.query<{ kind: StageKind }>('SELECT kind FROM deal_stages WHERE id = $1 AND archived_at IS NULL FOR SHARE', [stageId])
+  if (!rows[0]) throw new HttpError(400, 'The deal stage is unavailable.', { fields: { stageId: 'Pick an active stage or restore the archived stage first.' } })
   return rows[0].kind
 }
 
@@ -196,14 +204,20 @@ export async function updateDeal(t: Queryable, actor: Actor, id: string, version
   if (patch.ownerId && patch.ownerId !== before.owner.id) await assertOwnerAllowed(t, actor, patch.ownerId, actor.caps.accountsWrite)
   const kind = patch.stageId ? await stageKind(t, patch.stageId) : before.stage.kind
   const closing = patch.stageId !== undefined && patch.stageId !== before.stage.id
-  const extra = closing ? (kind === 'open' ? ', closed_at = NULL, lost_reason = NULL' : ', closed_at = now()') : ''
+  const extra = closing ? (kind === 'open' ? ', closed_at = NULL' : ', closed_at = now()') : ''
   const fields = { ...patch }
   delete fields.sourceLeadId
   // A lost reason only belongs on a lost deal.
-  if (kind !== 'lost') delete fields.lostReason
+  if (kind !== 'lost') {
+    delete fields.lostReason
+    if (closing && before.lostReason !== null) fields.lostReason = null
+  }
   const { sql, params } = setClause(fields, COLUMNS)
   const { rows } = await t.query(`UPDATE deals SET ${sql}${extra} WHERE id = $1 AND version = $2 RETURNING id`, [id, version, ...params])
   if (!rows[0]) throw conflict(await getDeal(t, actor, id), 'deal')
+  if (patch.accountId && patch.accountId !== before.account.id) {
+    await unlinkMovedActivities(t, actor.userId, 'deal', id, patch.accountId, ip)
+  }
   const changes: Record<string, unknown> = {}
   const old: Record<string, unknown> = {
     accountId: before.account.id,
@@ -227,6 +241,7 @@ export async function setDealArchived(t: Queryable, actor: Actor, id: string, ve
     if (before.version !== version) throw conflict(before, 'deal')
     return before
   }
+  if (!archived) await stageKind(t, before.stage.id)
   const { rows } = await t.query(
     `UPDATE deals SET archived_at = ${archived ? 'now()' : 'NULL'}, archived_by = ${archived ? '$3' : 'NULL'}, version = version + 1, updated_at = now()
       WHERE id = $1 AND version = $2 RETURNING id`,
@@ -249,22 +264,22 @@ export interface AmountTotal {
 }
 
 /** Open deals per open stage, inside the person's scope. */
-export async function pipelineByStage(t: Queryable, actor: Actor) {
+export async function pipelineByStage(t: Queryable, actor: Actor, includeClosed = false) {
   const p = new Params()
-  const where = dealWhere(actor, p, { pattern: null, archived: false, kind: 'open' })
-  const { rows } = await t.query<{ stage_id: string; name: string; position: number; deals: number; total: string; with_amount: number }>(
-    `SELECT s.id AS stage_id, s.name, s.position,
+  const where = dealWhere(actor, p, { pattern: null, archived: false })
+  const { rows } = await t.query<{ stage_id: string; name: string; kind: StageKind; deals: number; total: string; with_amount: number }>(
+    `SELECT s.id AS stage_id, s.name, s.kind,
             count(d.id)::int AS deals,
             coalesce(sum(d.amount_minor), 0)::text AS total,
             count(d.amount_minor)::int AS with_amount
        FROM deal_stages s
        LEFT JOIN (SELECT d.* ${FROM} WHERE ${where}) d ON d.stage_id = s.id
-      WHERE s.kind = 'open' AND s.archived_at IS NULL
-      GROUP BY s.id, s.name, s.position
+      WHERE s.archived_at IS NULL AND (${p.add(includeClosed)} OR s.kind = 'open')
+      GROUP BY s.id, s.name, s.kind, s.position
       ORDER BY s.position`,
     p.values,
   )
-  return rows.map((r) => ({ stageId: r.stage_id, name: r.name, deals: r.deals, totalMinor: Number(r.total), withAmount: r.with_amount }))
+  return rows.map((r) => ({ stageId: r.stage_id, name: r.name, kind: r.kind, deals: r.deals, totalMinor: Number(r.total), withAmount: r.with_amount }))
 }
 
 /**

@@ -1,4 +1,4 @@
-import { DUE_GROUPS, dueGroup, type DueGroup } from '../../../shared/due.ts'
+import { dueGroup, type DueGroup } from '../../../shared/due.ts'
 import { ownerIn, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import type { Actor } from '../../sessions.ts'
@@ -71,15 +71,13 @@ export async function overview(t: Queryable, actor: Actor, now: Date, timeZone: 
     out.won = await wonThisMonth(t, actor, now, timeZone)
 
     // Due work: this person's open follow-ups, grouped by the same rule everywhere.
-    const mine = await myFollowUps(t, actor)
-    const counts = Object.fromEntries(DUE_GROUPS.map((g) => [g.id, 0])) as Record<DueGroup, number>
-    const items: FollowUpItem[] = mine.map((a) => {
+    const { activities, counts, total } = await myFollowUps(t, actor, now, timeZone, 12)
+    const items: FollowUpItem[] = activities.map((a) => {
       const group = dueGroup(a.dueOn!, now, timeZone)
-      counts[group]++
       const on = a.lead ? { kind: 'lead' as const, ...a.lead } : { kind: 'account' as const, ...a.account! }
       return { id: a.id, subject: a.subject, dueOn: a.dueOn!, group, on }
     })
-    out.followUps = { counts, items: items.slice(0, 12), total: items.length }
+    out.followUps = { counts, items, total }
     if (counts.overdue) {
       const overdue = items.filter((i) => i.group === 'overdue')
       out.actions.push({

@@ -6,6 +6,7 @@
  */
 
 export type DueGroup = 'overdue' | 'today' | 'this-week' | 'later'
+export const DAYS_AFTER_TODAY_IN_WEEK = 6
 
 export const DUE_GROUPS: { id: DueGroup; label: string }[] = [
   { id: 'overdue', label: 'Overdue' },
@@ -39,6 +40,6 @@ export function dueGroup(due: Date | string, now: Date, timeZone: string): DueGr
 function groupFor(daysAway: number): DueGroup {
   if (daysAway < 0) return 'overdue'
   if (daysAway === 0) return 'today'
-  if (daysAway <= 6) return 'this-week'
+  if (daysAway <= DAYS_AFTER_TODAY_IN_WEEK) return 'this-week'
   return 'later'
 }

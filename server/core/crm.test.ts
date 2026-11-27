@@ -65,6 +65,20 @@ describe('leads follow the account rules', () => {
 })
 
 describe('converting a lead', () => {
+  it('requires an archived lead to be restored before conversion', async () => {
+    const lead = await newLead(rep, 'Archived prospect')
+    const archived = await rep.as.post(`/leads/${lead.id}/archive`, { version: lead.version })
+    expect(archived.status).toBe(200)
+    const reply = await rep.as.post(`/leads/${lead.id}/convert`, {
+      version: archived.json.lead.version,
+      account: { mode: 'new', name: 'Archived prospect company', isCustomer: true, isSupplier: false },
+      createContact: false,
+      deal: null,
+    })
+    expect(reply.status).toBe(400)
+    expect((await rep.as.get(`/leads/${lead.id}`)).json.lead).toMatchObject({ status: archived.json.lead.status, archivedAt: archived.json.lead.archivedAt })
+  })
+
   it('creates the account, contact and deal together, owned by the lead owner', async () => {
     const l = await newLead(rep, 'Cara Convert')
     const res = await manager.as.post(`/leads/${l.id}/convert`, {
@@ -152,6 +166,13 @@ describe('deals', () => {
     // A stale drag from another tab is refused.
     expect((await rep.as.patch(`/deals/${d.id}`, { version: d.version, stageId: stages.Qualify!.id })).status).toBe(409)
   })
+
+  it('clears the loss reason when moving directly from Lost to Won', async () => {
+    const deal = await newDeal(rep, acct.id, 'Recovered opportunity', { stageId: stages.Lost!.id, lostReason: 'Budget cut' })
+    const won = await rep.as.patch(`/deals/${deal.id}`, { version: deal.version, stageId: stages.Won!.id })
+    expect(won.status).toBe(200)
+    expect(won.json.deal).toMatchObject({ stage: { kind: 'won' }, lostReason: null })
+  })
 })
 
 describe('deal KPIs', () => {
@@ -169,6 +190,11 @@ describe('deal KPIs', () => {
     expect(s.won).toMatchObject({ deals: 1, totalMinor: 99999, withAmount: 1 })
     const listed = (await fresh.as.get(`/deals?stage=${stages.Qualify!.id}`)).json.total
     expect(listed).toBe(3)
+    const page = (await fresh.as.get(`/deals?account=${a.id}&limit=1&offset=1`)).json
+    expect(page.deals).toHaveLength(1)
+    expect(page.total).toBe(4)
+    expect(page.totals).toMatchObject({ open: { deals: 3, totalMinor: 35050 }, won: { deals: 1, totalMinor: 99999 } })
+    expect(s.stages.find((x: { kind: string }) => x.kind === 'won')).toMatchObject({ deals: 1, totalMinor: 99999 })
   })
 })
 
@@ -189,6 +215,21 @@ describe('stages', () => {
     await newDeal(rep, acct.id, 'In busy', { stageId: s.id })
     expect((await manager.as.post(`/stages/${s.id}/archive`, { version: s.version })).status).toBe(400)
   })
+
+  it('requires an archived stage to be restored before restoring its deal', async () => {
+    const stage = (await manager.as.post('/stages', { name: 'Paused outreach' })).json.stage
+    const deal = await newDeal(rep, acct.id, 'Paused opportunity', { stageId: stage.id })
+    const archivedDeal = await rep.as.post(`/deals/${deal.id}/archive`, { version: deal.version })
+    const archivedStage = await manager.as.post(`/stages/${stage.id}/archive`, { version: stage.version })
+    expect(archivedStage.status).toBe(200)
+
+    const restoreBody = { version: archivedDeal.json.deal.version }
+    expect((await rep.as.post(`/deals/${deal.id}/restore`, restoreBody)).status).toBe(400)
+    expect((await manager.as.post(`/stages/${stage.id}/restore`, { version: archivedStage.json.stage.version })).status).toBe(200)
+    const restored = await rep.as.post(`/deals/${deal.id}/restore`, restoreBody)
+    expect(restored.status).toBe(200)
+    expect(restored.json.deal.archivedAt).toBeNull()
+  })
 })
 
 describe('activities and follow-ups', () => {
@@ -208,6 +249,29 @@ describe('activities and follow-ups', () => {
     const bad = await manager.as.post('/activities', { kind: 'task', subject: 'For rep2', accountId: acct.id, assignedTo: rep2.userId })
     expect(bad.status).toBe(400)
     expect(bad.json.fields.assignedTo).toMatch(/cannot see/)
+  })
+
+  it('lets a read-only assignee complete a follow-up without editing or archiving it', async () => {
+    const result = await rep.as.post('/activities', { kind: 'task', subject: 'For finance', accountId: acct.id, dueOn: '2026-12-02', assignedTo: finance.userId })
+    expect(result.status).toBe(201)
+    const { id, version } = result.json.activity
+    expect((await finance.as.get(`/activities/${id}`)).json.activity).toMatchObject({ canEdit: false, canComplete: true })
+    expect((await finance.as.patch(`/activities/${id}`, { version, subject: 'Changed' })).status).toBe(403)
+    expect((await finance.as.post(`/activities/${id}/archive`, { version })).status).toBe(403)
+    expect((await finance.as.post(`/activities/${id}/done`, { version })).status).toBe(200)
+  })
+
+  it('preserves account history and detaches links when a contact and deal move', async () => {
+    const other = (await rep.as.post('/accounts', { name: 'Moved records company', isCustomer: true, isSupplier: false })).json.account
+    const contact = (await rep.as.post('/contacts', { accountId: acct.id, fullName: 'Moving contact' })).json.contact
+    const deal = await newDeal(rep, acct.id, 'Moving deal')
+    const result = await rep.as.post('/activities', { kind: 'note', subject: 'History', accountId: acct.id, contactId: contact.id, dealId: deal.id })
+    expect(result.status).toBe(201)
+    expect((await rep.as.patch(`/contacts/${contact.id}`, { version: contact.version, accountId: other.id })).status).toBe(200)
+    expect((await rep.as.patch(`/deals/${deal.id}`, { version: deal.version, accountId: other.id })).status).toBe(200)
+    const activity = (await rep.as.get(`/activities/${result.json.activity.id}`)).json.activity
+    expect(activity).toMatchObject({ account: { id: acct.id }, contact: null, deal: null, version: result.json.activity.version + 2 })
+    expect((await auditFor(h, activity.id)).map((e) => e.action)).toEqual(['activity.created', 'activity.unlinked', 'activity.unlinked'])
   })
 
   it('refuse a contact or deal from another account', async () => {
@@ -239,6 +303,15 @@ describe('search across CRM', () => {
 })
 
 describe.runIf(onPostgres)('on PostgreSQL', () => {
+  it('keeps an active deal out of an archived stage under parallel writes', async () => {
+    const stage = (await manager.as.post('/stages', { name: 'Concurrent stage' })).json.stage
+    const [create, archive] = await Promise.all([
+      rep.as.post('/deals', { accountId: acct.id, name: 'Concurrent deal', stageId: stage.id }),
+      manager.as.post(`/stages/${stage.id}/archive`, { version: stage.version }),
+    ])
+    expect([create.status, archive.status]).toEqual(create.status === 201 ? [201, 400] : [400, 200])
+  })
+
   it('converts once under truly parallel requests', async () => {
     const l = await newLead(rep, 'Rita Race')
     const body = { version: l.version, account: { mode: 'new', name: 'Race Convert Co', isCustomer: true, isSupplier: false }, createContact: true, deal: null }
@@ -250,6 +323,19 @@ describe.runIf(onPostgres)('on PostgreSQL', () => {
 })
 
 describe('Overview with CRM', () => {
+  it('counts all scoped follow-ups while keeping the preview bounded', async () => {
+    const me = await person(h, ['sales_rep'])
+    const account = (await me.as.post('/accounts', { name: 'Follow-up volume', isCustomer: true, isSupplier: false })).json.account
+    await h.db.query(
+      `INSERT INTO activities (kind, subject, account_id, due_on, assigned_to, created_by)
+       SELECT 'task', 'Follow-up ' || n, $1, DATE '2000-01-01', $2, $2 FROM generate_series(1, 205) n`,
+      [account.id, me.userId],
+    )
+    const data = (await me.as.get('/overview')).json
+    expect(data.followUps).toMatchObject({ total: 205, counts: { overdue: 205 } })
+    expect(data.followUps.items).toHaveLength(12)
+  })
+
   it('groups my follow-ups by due date and raises overdue ones first', async () => {
     const me = await person(h, ['sales_rep'])
     const a = (await me.as.post('/accounts', { name: 'Due Co', isCustomer: true, isSupplier: false })).json.account

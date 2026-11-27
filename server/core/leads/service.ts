@@ -245,6 +245,7 @@ export interface ConvertInput {
 export async function convertLead(t: Queryable, actor: Actor, id: string, input: ConvertInput, ip?: string) {
   const lead = await getLead(t, actor, id)
   if (lead.status === 'converted') throw conflict(lead, 'lead')
+  if (lead.archivedAt) throw new HttpError(400, 'Restore the lead before converting it.')
   if (!lead.canEdit) throw forbidden()
   // Claim the lead first, so a parallel convert stops here before it creates anything.
   const claimed = await t.query('UPDATE leads SET version = version + 1, updated_at = now() WHERE id = $1 AND version = $2 RETURNING id', [id, input.version])

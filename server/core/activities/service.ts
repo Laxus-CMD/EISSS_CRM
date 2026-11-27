@@ -1,3 +1,4 @@
+import { DAYS_AFTER_TODAY_IN_WEEK, dayNumber, type DueGroup } from '../../../shared/due.ts'
 import { accountsEditable, accountsVisible, leadsEditable, leadsVisible, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
@@ -34,6 +35,7 @@ export interface ActivityRecord {
   archivedAt: string | null
   createdAt: string
   canEdit: boolean
+  canComplete: boolean
 }
 
 interface Row {
@@ -58,6 +60,7 @@ interface Row {
   archived_at: Date | null
   created_at: Date
   can_edit: boolean
+  can_complete: boolean
 }
 
 const ref = (id: string | null, name: string | null) => (id ? { id, name: name! } : null)
@@ -79,6 +82,7 @@ const toRecord = (r: Row): ActivityRecord => ({
   archivedAt: r.archived_at ? new Date(r.archived_at).toISOString() : null,
   createdAt: new Date(r.created_at).toISOString(),
   canEdit: r.can_edit,
+  canComplete: r.can_complete,
 })
 
 /** Visible: through its lead or account. */
@@ -96,13 +100,14 @@ const FROM = `FROM activities x
 
 const select = (actor: Actor, p: Params) => `
   SELECT x.id, x.kind, x.subject, x.notes, x.lead_id, l.full_name AS lead_name, x.account_id, a.name AS account_name,
-         x.contact_id, c.full_name AS contact_name, x.deal_id, d.name AS deal_name,
+         c.id AS contact_id, c.full_name AS contact_name, d.id AS deal_id, d.name AS deal_name,
          to_char(x.due_on, 'YYYY-MM-DD') AS due_on, x.assigned_to, u.name AS assignee_name, x.done_at,
          x.is_sample, x.version, x.archived_at, x.created_at,
-         (${editable(actor, p)} OR x.assigned_to = ${p.add(actor.userId)}) AS can_edit
+         ${editable(actor, p)} AS can_edit,
+         x.assigned_to = ${p.add(actor.userId)} AS can_complete
     ${FROM}
-    LEFT JOIN contacts c ON c.id = x.contact_id
-    LEFT JOIN deals d ON d.id = x.deal_id
+    LEFT JOIN contacts c ON c.id = x.contact_id AND c.account_id = x.account_id
+    LEFT JOIN deals d ON d.id = x.deal_id AND d.account_id = x.account_id
     JOIN users u ON u.id = x.assigned_to`
 
 export interface ActivityFilter {
@@ -121,7 +126,7 @@ export function activityWhere(actor: Actor, p: Params, f: Omit<ActivityFilter, '
     'x.archived_at IS NULL',
     ...(f.leadId ? [`x.lead_id = ${p.add(f.leadId)}`] : []),
     ...(f.accountId ? [`x.account_id = ${p.add(f.accountId)}`] : []),
-    ...(f.dealId ? [`x.deal_id = ${p.add(f.dealId)}`] : []),
+    ...(f.dealId ? [`EXISTS (SELECT 1 FROM deals linked WHERE linked.id = ${p.add(f.dealId)} AND linked.id = x.deal_id AND linked.account_id = x.account_id)`] : []),
     ...(f.mine ? [`x.assigned_to = ${p.add(actor.userId)}`] : []),
     ...(f.open ? ['x.done_at IS NULL AND x.due_on IS NOT NULL'] : []),
   ].join(' AND ')
@@ -171,6 +176,9 @@ async function checkLinks(t: Queryable, actor: Actor, input: Pick<ActivityInput,
   } else {
     const account = await getAccount(t, actor, input.accountId!)
     if (!account.canEdit) throw forbidden()
+    // Coordinate with account moves on the same child rows.
+    if (input.contactId) await t.query('SELECT id FROM contacts WHERE id = $1 FOR SHARE', [input.contactId])
+    if (input.dealId) await t.query('SELECT id FROM deals WHERE id = $1 FOR SHARE', [input.dealId])
     if (input.contactId && (await getContact(t, actor, input.contactId)).account.id !== account.id) {
       throw new HttpError(400, 'Check the highlighted fields.', { fields: { contactId: 'That contact is on another account.' } })
     }
@@ -242,7 +250,7 @@ export async function updateActivity(t: Queryable, actor: Actor, id: string, ver
 /** Done and not done. Versioned, so Undo from an old tab cannot reopen something closed since. */
 export async function setDone(t: Queryable, actor: Actor, id: string, version: number, done: boolean, ip?: string) {
   const before = await getActivity(t, actor, id)
-  if (!before.canEdit) throw forbidden()
+  if (!before.canEdit && !before.canComplete) throw forbidden()
   const { rows } = await t.query(
     `UPDATE activities SET done_at = ${done ? 'now()' : 'NULL'}, done_by = ${done ? '$3' : 'NULL'}, version = version + 1, updated_at = now()
       WHERE id = $1 AND version = $2 RETURNING id`,
@@ -265,6 +273,38 @@ export async function setActivityArchived(t: Queryable, actor: Actor, id: string
 }
 
 /** Open follow-ups assigned to the actor that they can still see, for Overview's due work. */
-export async function myFollowUps(t: Queryable, actor: Actor) {
-  return (await listActivities(t, actor, { mine: true, open: true, limit: 200 })).activities
+export async function myFollowUps(t: Queryable, actor: Actor, now: Date, timeZone: string, limit: number) {
+  const today = new Date(dayNumber(now, timeZone) * 86_400_000).toISOString().slice(0, 10)
+  const p = new Params([today])
+  const selection = select(actor, p)
+  const where = activityWhere(actor, p, { mine: true, open: true })
+  const { rows } = await t.query<Row & { overdue: number; today: number; this_week: number; later: number }>(
+    `SELECT matched.*,
+            count(*) FILTER (WHERE due_on::date < $1::date) OVER ()::int AS overdue,
+            count(*) FILTER (WHERE due_on::date = $1::date) OVER ()::int AS today,
+            count(*) FILTER (WHERE due_on::date BETWEEN $1::date + 1 AND $1::date + ${DAYS_AFTER_TODAY_IN_WEEK}) OVER ()::int AS this_week,
+            count(*) FILTER (WHERE due_on::date > $1::date + ${DAYS_AFTER_TODAY_IN_WEEK}) OVER ()::int AS later
+       FROM (${selection} WHERE ${where}) matched
+      ORDER BY due_on, created_at DESC, id
+      LIMIT ${p.add(limit)}`,
+    p.values,
+  )
+  const r = rows[0]
+  const counts: Record<DueGroup, number> = { overdue: r?.overdue ?? 0, today: r?.today ?? 0, 'this-week': r?.this_week ?? 0, later: r?.later ?? 0 }
+  return { activities: rows.map(toRecord), counts, total: counts.overdue + counts.today + counts['this-week'] + counts.later }
+}
+
+/**
+ * When a contact or deal moves to another account, its activities on the old account lose that link.
+ * Contacts and deals call this instead of writing to activities themselves, so each change is audited.
+ */
+export async function unlinkMovedActivities(t: Queryable, actorId: string, link: 'contact' | 'deal', linkId: string, newAccountId: string, ip?: string) {
+  const column = link === 'contact' ? 'contact_id' : 'deal_id'
+  const { rows } = await t.query<{ id: string }>(
+    `UPDATE activities SET ${column} = NULL, version = version + 1, updated_at = now() WHERE ${column} = $1 AND account_id <> $2 RETURNING id`,
+    [linkId, newAccountId],
+  )
+  for (const r of rows) {
+    await audit(t, { action: 'activity.unlinked', actorId, targetType: 'activity', targetId: r.id, changes: { [link === 'contact' ? 'contactId' : 'dealId']: [linkId, null] }, ip })
+  }
 }

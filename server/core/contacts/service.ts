@@ -1,3 +1,4 @@
+import { unlinkMovedActivities } from '../activities/service.ts'
 import { accountsEditable, accountsVisible, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
@@ -164,6 +165,9 @@ export async function updateContact(t: Queryable, actor: Actor, id: string, vers
   const { rows } = await t.query(`UPDATE contacts SET ${sql} WHERE id = $1 AND version = $2 RETURNING id`, [id, version, ...params])
   if (!rows[0]) throw conflict(await getContact(t, actor, id), 'contact')
   const moved = Boolean(patch.accountId && patch.accountId !== before.account.id)
+  if (moved) {
+    await unlinkMovedActivities(t, actor.userId, 'contact', id, patch.accountId!, ip)
+  }
   await audit(t, { action: moved ? 'contact.moved' : 'contact.updated', actorId: actor.userId, targetType: 'contact', targetId: id, changes: changedFields(before, patch), ip })
   return getContact(t, actor, id)
 }

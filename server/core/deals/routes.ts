@@ -63,7 +63,8 @@ export function dealRoutes(db: Db, config: Config): Router {
 
   router.get('/summary', async (req, res) => {
     const actor = actorOf(req)
-    res.json({ pipeline: await pipelineByStage(db, actor), won: await wonThisMonth(db, actor, new Date(), config.COMPANY_TIMEZONE) })
+    const stages = await pipelineByStage(db, actor, true)
+    res.json({ stages, pipeline: stages.filter((stage) => stage.kind === 'open'), won: await wonThisMonth(db, actor, new Date(), config.COMPANY_TIMEZONE) })
   })
 
   router.post('/', async (req, res) => {
@@ -102,7 +103,7 @@ const stageName = line(60, 'Name').min(1, 'Name the stage.')
 export function stageRoutes(db: Db): Router {
   const router = Router()
   router.get('/', async (req, res) => {
-    res.json({ stages: await listStages(db, req.query.archived === 'true') })
+    res.json({ stages: await listStages(db, actorOf(req), req.query.archived === 'true') })
   })
   router.post('/', async (req, res) => {
     const { name } = parse(z.strictObject({ name: stageName }), req.body)

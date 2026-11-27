@@ -15,12 +15,13 @@ import { useLoad } from '@/lib/useLoad'
 import { useCaps } from '@/store/useAuthStore'
 import { useSaveStore } from '@/store/useSaveStore'
 import { useUiStore } from '@/store/useUiStore'
-import { crmApi, type Deal, type Stage } from './api'
+import { crmApi, type Deal, type DealTotal, type Stage } from './api'
 import { DealDialog } from './DealDialog'
+import { DealPagination } from './DealPagination'
 import { StagesDialog } from './StagesDialog'
 
 interface Summary {
-  pipeline: { stageId: string; name: string; deals: number; totalMinor: number; withAmount: number }[]
+  stages: (DealTotal & { stageId: string })[]
   won: { deals: number; totalMinor: number; withAmount: number; since: string }
 }
 
@@ -79,9 +80,8 @@ function DealCard({ deal, stages, onOpen, onMove }: { deal: Deal; stages: Stage[
   )
 }
 
-function Column({ stage, deals, stages, summary, onOpen, onMove }: { stage: Stage; deals: Deal[]; stages: Stage[]; summary?: Summary['pipeline'][number]; onOpen: (d: Deal) => void; onMove: (d: Deal, s: string) => void }) {
+function Column({ stage, deals, stages, summary, onOpen, onMove }: { stage: Stage; deals: Deal[]; stages: Stage[]; summary?: DealTotal; onOpen: (d: Deal) => void; onMove: (d: Deal, s: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id })
-  const withAmount = deals.filter((d) => d.amountMinor !== null)
   return (
     <section
       ref={setNodeRef}
@@ -91,15 +91,9 @@ function Column({ stage, deals, stages, summary, onOpen, onMove }: { stage: Stag
       <header className="px-1">
         <h2 className="flex items-center gap-2 text-[13.5px] font-semibold">
           {stage.name}
-          <Pill tone={KIND_TONE[stage.kind]}>{deals.length}</Pill>
+          {summary ? <Pill tone={KIND_TONE[stage.kind]}>{summary.deals}</Pill> : null}
         </h2>
-        <p className="mt-0.5 text-xs">
-          {stage.kind === 'open' && summary ? (
-            <Total totalMinor={summary.totalMinor} deals={summary.deals} withAmount={summary.withAmount} />
-          ) : (
-            <Total totalMinor={withAmount.reduce((s, d) => s + d.amountMinor!, 0)} deals={deals.length} withAmount={withAmount.length} />
-          )}
-        </p>
+        {summary ? <p className="mt-0.5 text-xs"><Total {...summary} /></p> : null}
       </header>
       <ul className="m-0 flex min-h-16 list-none flex-col gap-2 p-0">
         {deals.map((d) => (
@@ -114,7 +108,9 @@ function Column({ stage, deals, stages, summary, onOpen, onMove }: { stage: Stag
 export default function PipelinePage() {
   const caps = useCaps()
   const stages = useLoad(() => crmApi.stages(), 'stages')
-  const deals = useLoad(() => crmApi.deals({}), 'deals')
+  const [offset, setOffset] = useState(0)
+  const [stageFilter, setStageFilter] = useState('')
+  const deals = useLoad(() => crmApi.deals({ stage: stageFilter || undefined, offset }), `deals:${stageFilter}:${offset}`)
   const summary = useLoad(() => get<Summary>('/deals/summary'), 'deal-summary')
   const [view, setView] = useState<'board' | 'table'>('board')
   const [open, setOpen] = useState<Deal | 'new' | null>(null)
@@ -137,10 +133,10 @@ export default function PipelinePage() {
       reloadAll()
       showToast({
         message: `Moved ${deal.name} to ${to?.name ?? 'another stage'}.`,
-        undo: () =>
+        undo: deal.stage.kind === 'open' && moved.stage.kind === 'open' ? () =>
           void track(`deal:${deal.id}`, `Undo move of ${deal.name}`, () => crmApi.updateDeal(moved.id, moved.version, { stageId: deal.stage.id })).then(reloadAll, (err: unknown) =>
             showToast({ message: `Could not undo: ${err instanceof ApiError ? err.message : 'unknown error'}` }),
-          ),
+          ) : undefined,
       })
     } catch (err) {
       reloadAll()
@@ -193,11 +189,20 @@ export default function PipelinePage() {
           </>
         }
       />
-      {stages.state === 'error' || deals.state === 'error' ? <ErrorState message={stages.error ?? deals.error ?? ''} onRetry={reloadAll} /> : null}
+      {stages.state === 'ready' ? (
+        <label className="mb-2 flex items-center gap-2 text-xs text-muted">
+          Filter cards by stage
+          <select value={stageFilter} onChange={(e) => { setStageFilter(e.target.value); setOffset(0) }} className="rounded-md border border-line bg-surface p-1 text-ink">
+            <option value="">All stages</option>
+            {stages.data.stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {stages.state === 'error' || deals.state === 'error' || summary.state === 'error' ? <ErrorState message={stages.error ?? deals.error ?? summary.error ?? ''} onRetry={reloadAll} /> : null}
       {!ready && stages.state !== 'error' && deals.state !== 'error' ? <Loading label="Loading the pipeline" /> : null}
       {ready ? (
         deals.data.deals.length === 0 ? (
-          <EmptyState title="No deals yet">{canAdd ? 'Add one here, or from an account.' : null}</EmptyState>
+          <EmptyState title={stageFilter || offset ? 'No deals on this page' : 'No deals yet'}>{canAdd && !stageFilter && !offset ? 'Add one here, or from an account.' : null}</EmptyState>
         ) : view === 'board' ? (
           <DndContext sensors={sensors} onDragEnd={onDragEnd}>
             <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
@@ -207,7 +212,7 @@ export default function PipelinePage() {
                   stage={s}
                   stages={stages.data.stages}
                   deals={deals.data.deals.filter((d) => d.stage.id === s.id)}
-                  summary={summary.data?.pipeline.find((p) => p.stageId === s.id)}
+                  summary={summary.data?.stages.find((p) => p.stageId === s.id)}
                   onOpen={setOpen}
                   onMove={(d, to) => void move(d, to)}
                 />
@@ -256,6 +261,7 @@ export default function PipelinePage() {
           </Card>
         )
       ) : null}
+      {deals.state === 'ready' ? <DealPagination offset={offset} count={deals.data.deals.length} total={deals.data.total} onChange={setOffset} /> : null}
       {open && stages.state === 'ready' ? (
         <DealDialog
           deal={open === 'new' ? undefined : open}

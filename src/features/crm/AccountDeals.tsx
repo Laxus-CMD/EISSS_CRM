@@ -1,4 +1,3 @@
-import { sumAmounts } from '@shared/money'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
@@ -10,22 +9,20 @@ import { useLoad } from '@/lib/useLoad'
 import { useUiStore } from '@/store/useUiStore'
 import { crmApi, type Deal } from './api'
 import { DealDialog } from './DealDialog'
+import { DealPagination } from './DealPagination'
 
 const TONE = { open: 'accent', won: 'good', lost: 'neutral' } as const
 
 /** Customer 360: this account's deals, open first, with open and won totals that say what they cover. */
 export function AccountDeals({ accountId, canAdd }: { accountId: string; canAdd: boolean }) {
-  const deals = useLoad(() => crmApi.deals({ account: accountId }), `account-deals:${accountId}`)
+  const [offset, setOffset] = useState(0)
+  const deals = useLoad(() => crmApi.deals({ account: accountId, offset }), `account-deals:${accountId}:${offset}`)
   const stages = useLoad(() => crmApi.stages(), 'stages')
   const [open, setOpen] = useState<Deal | 'new' | null>(null)
   const showToast = useUiStore((s) => s.showToast)
 
   const list = deals.data?.deals ?? []
-  const totals = (kind: 'open' | 'won') => {
-    const ds = list.filter((d) => d.stage.kind === kind)
-    const s = sumAmounts(ds.map((d) => d.amountMinor))
-    return { totalMinor: s.totalMinor, deals: ds.length, withAmount: s.counted }
-  }
+  const totals = (kind: 'open' | 'won') => deals.data?.totals?.[kind] ?? { totalMinor: 0, deals: 0, withAmount: 0 }
 
   return (
     <Card>
@@ -83,6 +80,7 @@ export function AccountDeals({ accountId, canAdd }: { accountId: string; canAdd:
           </>
         )
       ) : null}
+      {deals.state === 'ready' ? <DealPagination offset={offset} count={list.length} total={deals.data.total} onChange={setOffset} /> : null}
       {open && stages.state === 'ready' ? (
         <DealDialog
           deal={open === 'new' ? undefined : open}
