@@ -13,8 +13,8 @@ Rules that hold for every slice:
 PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres://postgres@localhost:55432/postgres npm run test:pg`.
 
 - [x] 3.0 Review and commit Codex's work: the CRM fixes first, then the ledger, documents and reports.
-- [ ] 3.1 Mount the chart of accounts, tax rate and report routes. Add the Config and Reports screens to Accounting. Let a finance approver add the next period. Before mounting config: a tax rate in use is never edited in place (a change is a new dated row), an account with posted lines keeps its code and classification, and config audits record before and after values.
-- [ ] 3.2 Posting mappings per entity, as editable settings: document kind to debit and credit accounts. A document builds its journal from the mapping. A missing mapping is rejected before a number is allocated. Tax is worked out from the rate in effect on the document date; the client never sends a tax amount. Accounting checks the customer and deal through CRM server functions, not CRM tables.
+- [x] 3.1 Mount the chart of accounts, tax rate and report routes. Add the Config and Reports screens to Accounting. Let a finance approver add the next period. Before mounting config: a tax rate in use is never edited in place (a change is a new dated row), an account with posted lines keeps its code and classification, and config audits record before and after values.
+- [ ] 3.2 Posting mappings per entity, as editable settings: document kind to debit and credit accounts. A document builds its journal from the mapping. A missing mapping is rejected before a number is allocated. Tax is worked out from the rate in effect on the document date; the client never sends a tax amount. Accounting checks the customer and deal through CRM server functions, not CRM tables. A document and a new tax rate for the same code lock something shared, so a document never misses a rate added at the same moment.
 - [ ] 3.3 Documents screen in Accounting: invoices (from a customer or a deal), receipts, bills, expenses and bill payments. Approve, post and void. A voided document keeps its number and shows as Voided. Mount the documents API again here. Document audits record the number, journal and IP. isSample comes from the entity. The document list is paged.
 - [ ] 3.4 Receivables and payables aging from posted documents and their settlements. Every report has a table view.
 - [ ] 3.5 Customer 360 shows invoices, payments and balance. Sales reps see invoice status for their own accounts. Overview shows collections and bills due, grouped by due date.
@@ -49,11 +49,14 @@ The parallel run itself and the switch are the owner's job. They need real data.
 ## Open questions for the owner and accountant
 
 - Whether manual journals need a second approver, like bills and payments.
-
 - Chart of accounts and which account each document kind posts to.
 - Which tax rates apply, from which dates, and how tax is rounded (per line or per document).
 - Which document kinds need approval, and whether expenses do.
 - Whether a closed period can ever be reopened, and by whom.
+- Whether accounting periods are always calendar months.
+- Whether an account that already has postings may be classified once when it had no classification (the app allows it now).
+- Who may edit the chart of accounts and tax rates (the app allows the finance approver only).
+- Whether tax rates need a name and description beyond a code.
 - The tax office export format for invoices.
 - How stock is costed (for example FIFO or weighted average), and when cost of goods sold is posted.
 - Leave types, yearly entitlements and whether unused leave carries over.

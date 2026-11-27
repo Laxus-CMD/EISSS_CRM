@@ -53,3 +53,23 @@ export function sumAmounts(amounts: (number | null)[]): { totalMinor: number; co
   if (!Number.isSafeInteger(totalMinor)) throw new Error('Total is too large to add safely.')
   return { totalMinor, counted, missing }
 }
+
+/**
+ * "₱1,250.50" from centavos sent as text, like ledger totals that can pass 2^53. BigInt and string
+ * work only, never floating point.
+ */
+export function formatMinorText(minor: string): string {
+  if (!/^-?\d+$/.test(minor)) throw new Error('Money must be a whole number of centavos.')
+  const value = BigInt(minor)
+  const abs = value < 0n ? -value : value
+  const whole = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  const cents = (abs % 100n).toString().padStart(2, '0')
+  return `${value < 0n ? '-' : ''}₱${whole}.${cents}`
+}
+
+/** A rate in basis points as "12.34%". Integer maths only. */
+export function percentFromBasisPoints(basisPoints: number): string {
+  if (!Number.isSafeInteger(basisPoints) || basisPoints < 0) throw new Error('Basis points must be a whole number.')
+  const cents = basisPoints % 100
+  return `${Math.floor(basisPoints / 100)}${cents ? `.${String(cents).padStart(2, '0').replace(/0$/, '')}` : ''}%`
+}

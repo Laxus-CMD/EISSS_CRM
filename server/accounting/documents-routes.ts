@@ -56,7 +56,7 @@ export function documentsRouter(db: Db): Router {
         if (!item.tax) continue
         const rate = await t.query(
           `SELECT id FROM (SELECT * FROM accounting_tax_rates
-             WHERE entity_id=$1 AND code=$2 AND starts_on <= $3 ORDER BY starts_on DESC LIMIT 1) effective
+             WHERE entity_id=$1 AND code=$2 AND starts_on <= $3 ORDER BY starts_on DESC LIMIT 1 FOR SHARE) effective
            WHERE starts_on=$4 AND basis_points=$5::numeric*100`,
           [entity,item.tax.label,body.entryOn,item.tax.effectiveOn,item.tax.ratePercent])
         if (!rate.rows.length) throw new HttpError(409,'Tax snapshot must match the effective configured rate.')

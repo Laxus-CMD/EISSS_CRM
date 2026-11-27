@@ -24,7 +24,7 @@ export const ROLE_INFO: Record<Role, { label: string; summary: string }> = {
   sales_manager: { label: 'Sales manager', summary: 'Everything owned by them or their reporting tree. Imports CSV for the team and manages deal stages.' },
   director: { label: 'Director', summary: 'Sees every account and reassigns owners company-wide.' },
   finance_staff: { label: 'Finance staff', summary: 'Reads every account. Creates money records from Phase 3.' },
-  finance_approver: { label: 'Finance approver', summary: 'Reads every account. Approves and closes periods from Phase 3.' },
+  finance_approver: { label: 'Finance approver', summary: 'Reads every account. Approves, closes and adds periods. Edits the chart of accounts and tax rates.' },
   operations: { label: 'Operations', summary: 'Reads every account. Items, orders and stock come in Phase 4.' },
   hr: { label: 'HR', summary: 'Employee records and departments.' },
   leadership: { label: 'Leadership', summary: 'Reads company-wide records. Never edits.' },
@@ -60,7 +60,10 @@ export interface Capabilities {
   importScope: Scope
   accountingRead: boolean
   journalPost: boolean
+  /** Reverse journals, close periods and add the next period. */
   accountingClose: boolean
+  /** Edit the chart of accounts and tax rates. Reading them follows accountingRead. */
+  accountingConfig: boolean
 }
 
 const NONE: Capabilities = {
@@ -77,6 +80,7 @@ const NONE: Capabilities = {
   accountingRead: false,
   journalPost: false,
   accountingClose: false,
+  accountingConfig: false,
 }
 
 /** What each role adds on its own. */
@@ -86,7 +90,7 @@ const GRANTS: Record<Role, Partial<Capabilities>> = {
   sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team', stagesManage: true, importScope: 'team' },
   director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true },
   finance_staff: { accountsRead: 'all', accountingRead: true, journalPost: true },
-  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true },
+  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true, accountingConfig: true },
   operations: { accountsRead: 'all' },
   hr: { employeesRead: 'all', employeesWrite: true },
   leadership: { accountsRead: 'all', employeesRead: 'all', accountingRead: true },
@@ -118,6 +122,7 @@ export function capabilities(roles: readonly Role[], hasReports: boolean): Capab
     caps.accountingRead ||= Boolean(g.accountingRead)
     caps.journalPost ||= Boolean(g.journalPost)
     caps.accountingClose ||= Boolean(g.accountingClose)
+    caps.accountingConfig ||= Boolean(g.accountingConfig)
   }
   if (hasReports && caps.employeesRead === 'self') caps.employeesRead = 'tree'
   return caps

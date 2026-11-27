@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPeso, parsePeso, pesoInput, sumAmounts } from './money.ts'
+import { formatMinorText, formatPeso, parsePeso, percentFromBasisPoints, pesoInput, sumAmounts } from './money.ts'
 
 describe('money', () => {
   it('reads typed amounts into whole centavos without floating point', () => {
@@ -29,5 +29,17 @@ describe('money', () => {
   it('sums and says how many records the total covers', () => {
     expect(sumAmounts([10, null, 20, null])).toEqual({ totalMinor: 30, counted: 2, missing: 2 })
     expect(sumAmounts([])).toEqual({ totalMinor: 0, counted: 0, missing: 0 })
+  })
+})
+
+describe('formatMinorText and percentFromBasisPoints', () => {
+  it('formats centavos beyond the safe integer range exactly', () => {
+    expect(formatMinorText('9007199254740993')).toBe('₱90,071,992,547,409.93')
+    expect(formatMinorText('-5')).toBe('-₱0.05')
+    expect(formatMinorText('0')).toBe('₱0.00')
+    expect(() => formatMinorText('1.5')).toThrow()
+  })
+  it('shows basis points as a percent', () => {
+    expect([percentFromBasisPoints(1234), percentFromBasisPoints(1200), percentFromBasisPoints(1210), percentFromBasisPoints(0), percentFromBasisPoints(5)]).toEqual(['12.34%', '12%', '12.1%', '0%', '0.05%'])
   })
 })

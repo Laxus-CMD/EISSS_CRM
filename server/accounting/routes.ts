@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import type { Config } from '../config.ts'
 import type { Db } from '../db.ts'
 import { actorOf, forbidden, notFound, parse } from '../http.ts'
 import { isoDate, line, uuid, version } from '../validation.ts'
-import { closePeriod, getJournal, postJournal, reverseJournal } from './ledger.ts'
+import { addNextPeriod, closePeriod, getJournal, nextPeriod, postJournal, reverseJournal } from './ledger.ts'
 
 const minorUnits = z.string().regex(/^(0|[1-9][0-9]{0,18})$/).refine((value) => value.length < 19 || value <= '9223372036854775807')
 const canonicalId = uuid.transform((value) => value.toLowerCase())
@@ -12,7 +13,7 @@ const lineBody = z.strictObject({ accountId: canonicalId, debitMinor: minorUnits
 const postBody = z.strictObject({ ...journalFields, lines: z.array(lineBody).min(2).max(100) })
 const reverseBody = z.strictObject(journalFields)
 
-export function accountingRoutes(db: Db): Router {
+export function accountingRoutes(db: Db, config: Config): Router {
   const router = Router()
   router.use((req, _res, next) => {
     if (!actorOf(req).caps.accountingRead) throw forbidden()
@@ -26,12 +27,20 @@ export function accountingRoutes(db: Db): Router {
     const entityId = parse(canonicalId, req.params.entityId)
     const { rows: [entity] } = await db.query('SELECT id, name, currency, is_sample AS "isSample" FROM legal_entities WHERE id = $1', [entityId])
     if (!entity) throw notFound('legal entity')
-    const [accounts, periods] = await Promise.all([
+    const [accounts, periods, next] = await Promise.all([
       db.query('SELECT id, code, name FROM accounting_accounts WHERE entity_id = $1 ORDER BY code', [entityId]),
       db.query(`SELECT id, starts_on::text AS "startsOn", ends_on::text AS "endsOn", closed_at AS "closedAt", version
                   FROM accounting_periods WHERE entity_id = $1 ORDER BY starts_on DESC`, [entityId]),
+      nextPeriod(db, entityId, new Date(), config.COMPANY_TIMEZONE),
     ])
-    res.json({ entity, accounts: accounts.rows, periods: periods.rows })
+    res.json({ entity, accounts: accounts.rows, periods: periods.rows, nextPeriod: next })
+  })
+  router.post('/entities/:entityId/periods', async (req, res) => {
+    if (!actorOf(req).caps.accountingClose) throw forbidden()
+    const entityId = parse(canonicalId, req.params.entityId)
+    const body = parse(z.strictObject({ startsOn: isoDate }), req.body)
+    const period = await db.tx((t) => addNextPeriod(t, actorOf(req), entityId, body.startsOn, new Date(), config.COMPANY_TIMEZONE, req.ip))
+    res.status(201).json({ period })
   })
   router.get('/entities/:entityId/journals/:id', async (req, res) => {
     res.json({ journal: await getJournal(db, parse(canonicalId, req.params.entityId), parse(canonicalId, req.params.id)) })

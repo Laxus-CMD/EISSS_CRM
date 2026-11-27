@@ -26,6 +26,12 @@ export async function seedAccountingSample(db: Db, now: Date, timeZone: string) 
        VALUES ($1, 'SAMPLE-A', 'Fixture account A'), ($1, 'SAMPLE-B', 'Fixture account B')
        ON CONFLICT (entity_id, code) DO NOTHING`, [SAMPLE_ENTITY],
     )
+    // A made-up rate so the tax rate screen has a row. It is not a real tax rate and its code says so.
+    await t.query(
+      `INSERT INTO accounting_tax_rates (entity_id, code, starts_on, basis_points)
+       SELECT $1, 'SYNTHETIC-NOT-REAL', $2::date, 1234
+        WHERE NOT EXISTS (SELECT 1 FROM accounting_tax_rates WHERE entity_id = $1 AND code = 'SYNTHETIC-NOT-REAL')`, [SAMPLE_ENTITY, startsOn],
+    )
     const { rows } = await t.query<{ id: string }>(
       `INSERT INTO accounting_periods (entity_id, starts_on, ends_on)
        SELECT $1, $2::date, $3::date WHERE NOT EXISTS (

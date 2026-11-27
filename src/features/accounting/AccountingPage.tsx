@@ -1,48 +1,177 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
-import { get, post } from '@/lib/api'
-import { navigate, routeHref, type Route } from '@/lib/route'
+import { Card, CardHeader } from '@/components/ui/Card'
+import { Pill, SampleBadge } from '@/components/ui/Chip'
+import { Label, Select } from '@/components/ui/Field'
+import { Money } from '@/components/ui/Money'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
+import { SegmentedTabs } from '@/components/ui/Tabs'
+import { ApiError, get, post } from '@/lib/api'
+import { navigate, type Route } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useAuthStore } from '@/store/useAuthStore'
+import { ChartConfig, TaxRateConfig } from './Config'
+import { Reports } from './Reports'
 
 interface Entity { id: string; name: string; currency: string; isSample: boolean }
 interface Account { id: string; code: string; name: string }
 interface Period { id: string; startsOn: string; endsOn: string; closedAt: string | null; version: number }
-interface Setup { accounts: Account[]; periods: Period[] }
+interface Setup { accounts: Account[]; periods: Period[]; nextPeriod: { startsOn: string; endsOn: string } }
 interface Line { accountId: string; debitMinor: string; creditMinor: string }
 interface Journal { id: string; memo: string; entryOn: string; lines: Line[] }
 const base = '/accounting/entities'
 const input = 'border border-line bg-surface rounded px-2 py-1 text-ink'
 
+type Tab = 'periods' | 'journals' | 'chart' | 'tax-rates' | 'reports'
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'periods', label: 'Periods' },
+  { value: 'journals', label: 'Journals' },
+  { value: 'chart', label: 'Chart of accounts' },
+  { value: 'tax-rates', label: 'Tax rates' },
+  { value: 'reports', label: 'Reports' },
+]
+
 export default function AccountingPage({ route }: { route: Route }) {
   const entities = useLoad(() => get<{ entities: Entity[] }>(base), base)
-  if (!entities.data) return <p role="status">{entities.error ?? 'Loading accounting…'}</p>
-  const entity = entities.data.entities.find(e => e.id === route.id) ?? entities.data.entities[0]
-  return <section className="space-y-4"><h1 className="text-2xl font-semibold">Accounting</h1>
-    {entity ? <><label>Legal entity <select className={input} value={entity.id} onChange={e => navigate({ ...route, id: e.target.value })}>
-      {entities.data.entities.map(e => <option key={e.id} value={e.id}>{e.name} · {e.currency}{e.isSample && ' · Sample'}</option>)}</select></label>
-      <Ledger key={entity.id} entity={entity} tab={route.tab ?? 'setup'} /></> : <p>No legal entities configured.</p>}
-  </section>
+  const tab: Tab = TABS.some((t) => t.value === route.tab) ? (route.tab as Tab) : 'periods'
+  const entity = entities.data?.entities.find((e) => e.id === route.id) ?? entities.data?.entities[0]
+  return (
+    <>
+      <PageHeader
+        title="Accounting"
+        subtitle="Periods, journals, the chart of accounts, tax rates and reports. Amounts are in PHP."
+        actions={
+          entities.data && entities.data.entities.length > 1 && entity ? (
+            <Label label="Legal entity">
+              <Select value={entity.id} onChange={(e) => navigate({ ...route, id: e.target.value })}>
+                {entities.data.entities.map((e) => <option key={e.id} value={e.id}>{e.name}{e.isSample ? ' (sample)' : ''}</option>)}
+              </Select>
+            </Label>
+          ) : null
+        }
+      >
+        {entity ? (
+          <p className="mt-1 flex items-center gap-2 text-[13px] text-muted">
+            {entity.name} · {entity.currency} {entity.isSample ? <SampleBadge /> : null}
+          </p>
+        ) : null}
+      </PageHeader>
+      {entities.state === 'loading' ? <Loading label="Loading accounting" /> : null}
+      {entities.state === 'error' ? <ErrorState message={entities.error} onRetry={entities.reload} /> : null}
+      {entities.state === 'ready' && !entity ? <EmptyState title="No legal entities set up yet" /> : null}
+      {entity ? (
+        <>
+          <div className="mb-5">
+            <SegmentedTabs
+              label="Accounting sections"
+              value={tab}
+              onChange={(t) => navigate({ page: 'accounting', id: entity.id, ...(t === 'periods' ? {} : { tab: t }) })}
+              options={TABS}
+            />
+          </div>
+          <Ledger key={entity.id} entity={entity} tab={tab} />
+        </>
+      ) : null}
+    </>
+  )
 }
 
-function Ledger({ entity, tab }: { entity: Entity; tab: string }) {
+function Ledger({ entity, tab }: { entity: Entity; tab: Tab }) {
   const path = base + '/' + entity.id
+  const caps = useAuthStore((s) => s.me?.caps)
   const setup = useLoad(() => get<Setup>(path + '/setup'), path)
-  const caps = useAuthStore(s => s.me?.caps)
-  const [message, setMessage] = useState('')
-  return <div className="space-y-4"><nav aria-label="Accounting sections" className="flex gap-4">
-    {['setup', 'journals'].map(t => <a key={t} aria-current={tab === t ? 'page' : undefined} className="underline capitalize" href={routeHref({ page: 'accounting', id: entity.id, tab: t })}>{t}</a>)}</nav>
-    {!setup.data ? <p>{setup.error ?? 'Loading setup…'}</p> : tab === 'journals' ?
-      <Journals path={path} accounts={setup.data.accounts} canPost={!!caps?.journalPost} canReverse={!!caps?.accountingClose} /> :
-      <><h2>Chart of accounts</h2><ul>{setup.data.accounts.map(a => <li key={a.id}>{a.code} · {a.name}</li>)}</ul>
-        <h2>Accounting periods</h2>{setup.data.periods.map(p => <div key={p.id} className="flex flex-wrap items-center gap-3">{p.startsOn} – {p.endsOn} · {p.closedAt ? 'Closed' : 'Open'}
-          {!p.closedAt && caps?.accountingClose && <Button onClick={async () => {
-            if (!window.confirm('Close this period and prevent further postings?')) return
-            try { await post(path + '/periods/' + p.id + '/close', { version: p.version }); setMessage('Period closed.'); setup.reload() }
-            catch (e) { setMessage(String(e)) }
-          }}>Close period</Button>}</div>)}</>}
-    <p role="status">{message}</p></div>
+  if (tab === 'chart') return <ChartConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
+  if (tab === 'tax-rates') return <TaxRateConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
+  if (tab === 'reports') return <Reports path={path} sample={entity.isSample} />
+  if (setup.state === 'loading') return <Loading label="Loading periods and accounts" />
+  if (setup.state === 'error') return <ErrorState message={setup.error} onRetry={setup.reload} />
+  if (tab === 'journals') {
+    return (
+      <Card>
+        <Journals path={path} accounts={setup.data.accounts} canPost={Boolean(caps?.journalPost)} canReverse={Boolean(caps?.accountingClose)} />
+      </Card>
+    )
+  }
+  return <Periods path={path} setup={setup.data} canManage={Boolean(caps?.accountingClose)} reload={setup.reload} />
 }
+
+function Periods({ path, setup, canManage, reload }: { path: string; setup: Setup; canManage: boolean; reload: () => void }) {
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async (call: () => Promise<unknown>, done: string) => {
+    setBusy(true)
+    setMessage('')
+    try {
+      await call()
+      setMessage(done)
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : 'Could not save.')
+    } finally {
+      setBusy(false)
+      reload()
+    }
+  }
+  const next = setup.nextPeriod
+  return (
+    <Card>
+      <CardHeader
+        title="Accounting periods"
+        actions={
+          canManage ? (
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void run(() => post(path + '/periods', { startsOn: next.startsOn }), 'Period added.')}>
+              Add {next.startsOn} to {next.endsOn}
+            </Button>
+          ) : null
+        }
+      />
+      <p className="mb-3 text-[13px] text-muted">Journals post only into open periods. A closed period stays closed.</p>
+      {setup.periods.length === 0 ? (
+        <EmptyState title="No periods yet">{canManage ? 'Add the first period to start posting.' : 'A finance approver adds them.'}</EmptyState>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="dt min-w-[420px]">
+            <thead>
+              <tr>
+                <th scope="col">Starts</th>
+                <th scope="col">Ends</th>
+                <th scope="col">Status</th>
+                {canManage ? <th scope="col" className="r">Close</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {setup.periods.map((p) => (
+                <tr key={p.id}>
+                  <td className="num">{p.startsOn}</td>
+                  <td className="num">{p.endsOn}</td>
+                  <td>{p.closedAt ? <Pill tone="neutral">Closed</Pill> : <Pill tone="good">Open</Pill>}</td>
+                  {canManage ? (
+                    <td className="r">
+                      {p.closedAt ? null : (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            if (!window.confirm('Close this period? Nothing more can be posted into it.')) return
+                            void run(() => post(path + '/periods/' + p.id + '/close', { version: p.version }), 'Period closed.')
+                          }}
+                        >
+                          Close period
+                        </Button>
+                      )}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p role="status" className="mt-3 text-[13px] text-muted">{message}</p>
+    </Card>
+  )
+}
+
 
 function Journals({ path, accounts, canPost, canReverse }: { path: string; accounts: Account[]; canPost: boolean; canReverse: boolean }) {
   const [journal, show] = useState<Journal | null>(null)
@@ -76,7 +205,7 @@ function Journals({ path, accounts, canPost, canReverse }: { path: string; accou
   const fields = <><label>Posting date <input className={input} required type="date" name="date" /></label> <label>Memo <input className={input} required maxLength={500} name="memo" /></label></>
   return <div className="space-y-4">
     <form onSubmit={e => void submit(e, 'find')}><label>Journal ID <input required name="id" className={input} /></label> <Button disabled={busy} type="submit">Find journal</Button></form>
-    {journal && <article><h2>{journal.memo}</h2><p>{journal.entryOn} · {journal.id}</p><table><caption>Journal lines in centavos</caption><thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{journal.lines.map((l, i) => <tr key={i}><td>{accounts.find(a => a.id === l.accountId)?.name ?? l.accountId}</td><td>{l.debitMinor}</td><td>{l.creditMinor}</td></tr>)}</tbody></table>
+    {journal && <article><h2>{journal.memo}</h2><p>{journal.entryOn} · {journal.id}</p><table className="dt"><caption className="sr-only">Journal lines</caption><thead><tr><th scope="col">Account</th><th scope="col" className="r">Debit</th><th scope="col" className="r">Credit</th></tr></thead><tbody>{journal.lines.map((l, i) => <tr key={i}><td>{accounts.find(a => a.id === l.accountId)?.name ?? l.accountId}</td><td className="r">{l.debitMinor === '0' ? '-' : <Money minor={l.debitMinor} />}</td><td className="r">{l.creditMinor === '0' ? '-' : <Money minor={l.creditMinor} />}</td></tr>)}</tbody></table>
     {canReverse && <form onSubmit={e => void submit(e, 'reverse')}>{fields} <Button disabled={busy} type="submit">Post reversal</Button></form>}</article>}
     {canPost && <form className="space-y-2" onSubmit={e => void submit(e, 'post')}><h2>Manual journal</h2>{fields}
       {Array.from({ length: count }, (_, i) => <fieldset key={i} className="flex flex-wrap gap-2"><legend>Line {i + 1}</legend><label>Account <select required className={input} name={'account' + i}><option value="">Select account</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>

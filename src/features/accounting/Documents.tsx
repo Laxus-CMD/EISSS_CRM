@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/Button'
 import { get,post } from '@/lib/api'
 import { useLoad } from '@/lib/useLoad'
 import { useAuthStore } from '@/store/useAuthStore'
-import type { ConfigRow } from './Config'
+import type { TaxRate as ConfigRow } from './Config'
 
 interface Doc { id:string; number:string|null; version:number; creator:string; approver:string|null; journalId:string|null; totalMinor:string; payload:{kind:string;memo:string;accountId:string;entryOn:string} }
 interface Props { path:string; sample:boolean; accounts:{id:string;code:string;name:string}[] }

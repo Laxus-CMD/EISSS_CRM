@@ -4,6 +4,7 @@ import { conflict } from '../core/versioned.ts'
 import type { Queryable } from '../db.ts'
 import { forbidden, HttpError, notFound } from '../http.ts'
 import type { Actor } from '../sessions.ts'
+import { dayNumber } from '../../shared/due.ts'
 
 interface JournalLine {
   accountId: string
@@ -123,4 +124,44 @@ export async function closePeriod(t: Queryable, actor: Actor, entityId: string, 
   )
   await audit(t, { action: 'period.closed', actorId: actor.userId, targetType: 'accounting_period', targetId: id, ip })
   return closed
+}
+
+const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+
+/**
+ * The period that comes next: the day after the latest period ends, through the end of that
+ * calendar month. With no periods yet, the current calendar month in the company time zone.
+ */
+export async function nextPeriod(t: Queryable, entityId: string, now: Date, timeZone: string) {
+  const { rows: [latest] } = await t.query<{ endsOn: string }>(
+    'SELECT ends_on::text AS "endsOn" FROM accounting_periods WHERE entity_id = $1 ORDER BY ends_on DESC LIMIT 1', [entityId],
+  )
+  const start = latest ? new Date(Date.parse(`${latest.endsOn}T00:00:00Z`) + 86_400_000) : new Date(dayNumber(now, timeZone) * 86_400_000)
+  if (!latest) start.setUTCDate(1)
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0))
+  return { startsOn: isoDay(start), endsOn: isoDay(end) }
+}
+
+/**
+ * Adds the next period. The caller names the start date it saw, so a double click or a stale
+ * screen gets 409 instead of adding a second month.
+ */
+export async function addNextPeriod(t: Queryable, actor: Actor, entityId: string, startsOn: string, now: Date, timeZone: string, ip?: string) {
+  if (!actor.caps.accountingClose) throw forbidden()
+  const { rows: [entity] } = await t.query('SELECT id FROM legal_entities WHERE id = $1 FOR NO KEY UPDATE', [entityId])
+  if (!entity) throw notFound('legal entity')
+  const next = await nextPeriod(t, entityId, now, timeZone)
+  if (next.startsOn !== startsOn) {
+    throw new HttpError(409, `The next period now starts on ${next.startsOn}. Someone may have added a period already. Check the list, then try again.`, { current: next })
+  }
+  const { rows: [period] } = await t.query<{ id: string }>(
+    `INSERT INTO accounting_periods (entity_id, starts_on, ends_on) VALUES ($1, $2, $3)
+     RETURNING id, starts_on::text AS "startsOn", ends_on::text AS "endsOn", closed_at AS "closedAt", version`,
+    [entityId, next.startsOn, next.endsOn],
+  )
+  await audit(t, {
+    action: 'period.created', actorId: actor.userId, targetType: 'accounting_period', targetId: period!.id, ip,
+    changes: { startsOn: [null, next.startsOn], endsOn: [null, next.endsOn] },
+  })
+  return period
 }
