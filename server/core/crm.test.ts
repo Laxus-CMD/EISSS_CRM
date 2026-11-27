@@ -248,3 +248,28 @@ describe.runIf(onPostgres)('on PostgreSQL', () => {
     expect(rows[0]!.n).toBe(1)
   })
 })
+
+describe('Overview with CRM', () => {
+  it('groups my follow-ups by due date and raises overdue ones first', async () => {
+    const me = await person(h, ['sales_rep'])
+    const a = (await me.as.post('/accounts', { name: 'Due Co', isCustomer: true, isSupplier: false })).json.account
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+    for (const [subject, offset] of [['Late one', -3], ['Today one', 0], ['Soon one', 3], ['Far one', 30]] as const) {
+      await me.as.post('/activities', { kind: 'task', subject, accountId: a.id, dueOn: day(offset) })
+    }
+    const o = (await me.as.get('/overview')).json
+    expect(o.followUps.counts).toEqual({ overdue: 1, today: 1, 'this-week': 1, later: 1 })
+    expect(o.followUps.total).toBe(4)
+    expect(o.actions[0]).toMatchObject({ id: 'overdue-follow-ups', urgent: true, count: 1 })
+    // Someone else's follow-ups are not my due work.
+    expect((await rep2.as.get('/overview')).json.followUps.counts.overdue).toBe(0)
+  })
+
+  it('uses the same Won and pipeline numbers as the deal summary', async () => {
+    const o = (await manager.as.get('/overview')).json
+    const s = (await manager.as.get('/deals/summary')).json
+    expect(o.won).toEqual(s.won)
+    expect(o.pipeline).toEqual(s.pipeline)
+    expect((await hr.as.get('/overview')).json.won).toBeUndefined()
+  })
+})

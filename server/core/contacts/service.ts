@@ -138,13 +138,21 @@ async function openAccount(t: Queryable, actor: Actor, accountId: string) {
 
 export async function createContact(t: Queryable, actor: Actor, input: ContactInput, ip?: string): Promise<ContactRecord> {
   await openAccount(t, actor, input.accountId)
+  return getContact(t, actor, await insertContact(t, actor, input, ip))
+}
+
+/**
+ * Inserts and logs a contact. Callers have already checked the account: createContact through the
+ * actor's edit rights, the CSV import because it created that account in the same transaction.
+ */
+export async function insertContact(t: Queryable, actor: Actor, input: ContactInput, ip?: string, source?: 'import'): Promise<string> {
   const { rows } = await t.query<{ id: string }>(
     `INSERT INTO contacts (account_id, full_name, job_title, email, phone, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
     [input.accountId, input.fullName, input.jobTitle, input.email, input.phone, actor.userId],
   )
   const id = rows[0]!.id
-  await audit(t, { action: 'contact.created', actorId: actor.userId, targetType: 'contact', targetId: id, changes: { accountId: [null, input.accountId] }, ip })
-  return getContact(t, actor, id)
+  await audit(t, { action: 'contact.created', actorId: actor.userId, targetType: 'contact', targetId: id, changes: { accountId: [null, input.accountId], ...(source ? { source } : {}) }, ip })
+  return id
 }
 
 export async function updateContact(t: Queryable, actor: Actor, id: string, version: number, patch: Partial<ContactInput>, ip?: string) {

@@ -1,9 +1,13 @@
+import { DUE_GROUPS, dueGroup, type DueGroup } from '../../../shared/due.ts'
 import { ownerIn, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import type { Actor } from '../../sessions.ts'
 import { accountWhere, countAccounts } from '../accounts/service.ts'
 import { countContacts } from '../contacts/service.ts'
+import { myFollowUps } from '../activities/service.ts'
+import { pipelineByStage, wonThisMonth, type AmountTotal } from '../deals/service.ts'
 import { countEmployees, employeeWhere } from '../employees/service.ts'
+import { countLeads } from '../leads/service.ts'
 
 /**
  * What Overview shows, worked out on the server with the same scope as the lists. Every number
@@ -11,13 +15,21 @@ import { countEmployees, employeeWhere } from '../employees/service.ts'
  */
 
 export interface ActionItem {
-  id: 'inactive-login' | 'ownerless-accounts' | 'no-department'
+  id: 'overdue-follow-ups' | 'inactive-login' | 'ownerless-accounts' | 'no-department'
   /** Urgent items come first in the focus banner. */
   urgent: boolean
   title: string
   detail: string
   count: number
-  items: { kind: 'employee' | 'account'; id: string; label: string }[]
+  items: { kind: 'employee' | 'account' | 'lead'; id: string; label: string }[]
+}
+
+export interface FollowUpItem {
+  id: string
+  subject: string
+  dueOn: string
+  group: DueGroup
+  on: { kind: 'lead' | 'account'; id: string; name: string }
 }
 
 export interface Overview {
@@ -27,7 +39,12 @@ export interface Overview {
     contacts?: { open: number }
     employees?: { active: number; inactive: number; scope: Actor['caps']['employeesRead'] }
     users?: { active: number; off: number }
+    leads?: { open: number }
   }
+  /** Open follow-ups assigned to the person, by due group. Only for people who work sales records. */
+  followUps?: { counts: Record<DueGroup, number>; items: FollowUpItem[]; total: number }
+  pipeline?: { stageId: string; name: string; deals: number; totalMinor: number; withAmount: number }[]
+  won?: AmountTotal & { since: string }
   actions: ActionItem[]
   /** Open accounts per owner, inside the person's scope. For the chart and its table. */
   accountsByOwner?: { ownerId: string; ownerName: string; ownerActive: boolean; count: number }[]
@@ -35,7 +52,7 @@ export interface Overview {
 
 const SHOW = 5
 
-export async function overview(t: Queryable, actor: Actor, now: Date): Promise<Overview> {
+export async function overview(t: Queryable, actor: Actor, now: Date, timeZone: string): Promise<Overview> {
   const out: Overview = { generatedAt: now.toISOString(), counts: {}, actions: [] }
   const c = actor.caps
 
@@ -49,6 +66,31 @@ export async function overview(t: Queryable, actor: Actor, now: Date): Promise<O
     ])
     out.counts.accounts = { open, customers, suppliers, archived }
     out.counts.contacts = { open: contacts }
+    out.counts.leads = { open: await countLeads(t, actor, { pattern: null, archived: false, status: 'open' }) }
+    out.pipeline = await pipelineByStage(t, actor)
+    out.won = await wonThisMonth(t, actor, now, timeZone)
+
+    // Due work: this person's open follow-ups, grouped by the same rule everywhere.
+    const mine = await myFollowUps(t, actor)
+    const counts = Object.fromEntries(DUE_GROUPS.map((g) => [g.id, 0])) as Record<DueGroup, number>
+    const items: FollowUpItem[] = mine.map((a) => {
+      const group = dueGroup(a.dueOn!, now, timeZone)
+      counts[group]++
+      const on = a.lead ? { kind: 'lead' as const, ...a.lead } : { kind: 'account' as const, ...a.account! }
+      return { id: a.id, subject: a.subject, dueOn: a.dueOn!, group, on }
+    })
+    out.followUps = { counts, items: items.slice(0, 12), total: items.length }
+    if (counts.overdue) {
+      const overdue = items.filter((i) => i.group === 'overdue')
+      out.actions.push({
+        id: 'overdue-follow-ups',
+        urgent: true,
+        title: counts.overdue === 1 ? '1 follow-up is overdue' : `${counts.overdue} follow-ups are overdue`,
+        detail: `Oldest: ${overdue[0]!.subject} (due ${overdue[0]!.dueOn}).`,
+        count: counts.overdue,
+        items: overdue.slice(0, SHOW).map((i) => ({ kind: i.on.kind, id: i.on.id, label: i.on.name })),
+      })
+    }
 
     const p = new Params()
     const where = accountWhere(actor, p, { pattern: null, archived: false })

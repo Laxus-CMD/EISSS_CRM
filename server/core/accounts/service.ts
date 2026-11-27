@@ -1,3 +1,4 @@
+import type { Scope } from '../../../shared/access.ts'
 import { accountsEditable, accountsVisible, ownerIn, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
@@ -163,7 +164,7 @@ export async function ownerCandidates(t: Queryable, actor: Actor) {
   return rows
 }
 
-export async function assertOwnerAllowed(t: Queryable, actor: Actor, ownerId: string, scope: typeof actor.caps.accountsReassign) {
+export async function assertOwnerAllowed(t: Queryable, actor: Actor, ownerId: string, scope: Scope) {
   const p = new Params([ownerId])
   const { rows } = await t.query<{ ok: boolean }>(
     `SELECT (${ownerIn(scope, actor, p, 'u.id')}) AS ok FROM users u
@@ -206,11 +207,21 @@ function auditChanges(before: AccountRecord, patch: Partial<AccountInput>) {
 }
 
 export async function createAccount(t: Queryable, actor: Actor, input: AccountInput, ip?: string): Promise<AccountRecord> {
-  if (actor.caps.accountsWrite === 'none') throw forbidden()
-  const ownerId = input.ownerId ?? actor.userId
   // A rep's write scope is "own", so their new accounts are always their own. Managers may pick
   // anyone in their team.
-  await assertOwnerAllowed(t, actor, ownerId, actor.caps.accountsWrite)
+  const id = await insertAccount(t, actor, input, actor.caps.accountsWrite, ip)
+  return getAccount(t, actor, id)
+}
+
+/**
+ * Inserts an account whose owner falls in `scope`, and logs it. createAccount passes the actor's
+ * write scope. The CSV import passes their import scope, which for an admin is "all" even though
+ * an admin cannot read accounts. It returns only the id, never the record.
+ */
+export async function insertAccount(t: Queryable, actor: Actor, input: AccountInput, scope: Scope, ip?: string, source?: 'import'): Promise<string> {
+  if (scope === 'none') throw forbidden()
+  const ownerId = input.ownerId ?? actor.userId
+  await assertOwnerAllowed(t, actor, ownerId, scope)
   const { rows } = await t.query<{ id: string }>(
     `INSERT INTO accounts (name, is_customer, is_supplier, owner_id, phone, email, website, notes, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
@@ -222,10 +233,10 @@ export async function createAccount(t: Queryable, actor: Actor, input: AccountIn
     actorId: actor.userId,
     targetType: 'account',
     targetId: id,
-    changes: { name: [null, input.name], ownerId: [null, ownerId], isCustomer: [null, input.isCustomer], isSupplier: [null, input.isSupplier] },
+    changes: { name: [null, input.name], ownerId: [null, ownerId], isCustomer: [null, input.isCustomer], isSupplier: [null, input.isSupplier], ...(source ? { source } : {}) },
     ip,
   })
-  return getAccount(t, actor, id)
+  return id
 }
 
 export async function updateAccount(t: Queryable, actor: Actor, id: string, version: number, patch: Partial<AccountInput>, ip?: string) {

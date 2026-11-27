@@ -6,6 +6,7 @@ import type { Config } from './config.ts'
 import { accountRoutes } from './core/accounts/routes.ts'
 import { activityRoutes } from './core/activities/routes.ts'
 import { dealRoutes, stageRoutes } from './core/deals/routes.ts'
+import { importRoutes } from './core/import/routes.ts'
 import { leadRoutes } from './core/leads/routes.ts'
 import { auditRoutes } from './core/audit/routes.ts'
 import { contactRoutes } from './core/contacts/routes.ts'
@@ -67,7 +68,10 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
     }
   })
 
-  app.use('/api', csrfGuard(config), loadSession(db, config), express.json({ limit: '32kb' }))
+  // Bodies stay small. CSV imports carry a whole file, so their route reads its own body, and only
+  // after the sign-in and role checks.
+  const smallJson = express.json({ limit: '32kb' })
+  app.use('/api', csrfGuard(config), loadSession(db, config), (req, res, next) => (req.path.startsWith('/import/') ? next() : smallJson(req, res, next)))
   app.use('/api/auth', authRoutes(db, config, limits))
   // Everything below needs a signed-in, active user. Roles are checked per route and in services.
   app.use('/api', requireAuth)
@@ -81,8 +85,9 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/deals', dealRoutes(db, config))
   app.use('/api/stages', stageRoutes(db))
   app.use('/api/activities', activityRoutes(db))
+  app.use('/api/import', importRoutes(db))
   app.use('/api/search', searchRoutes(db))
-  app.use('/api/overview', overviewRoutes(db))
+  app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {
     res.json({ timeZone: config.COMPANY_TIMEZONE })
   })
