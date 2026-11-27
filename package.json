@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:api": "node --watch-path=server --watch-path=shared --env-file-if-exists=.env.server.local server/index.ts",
+    "dev:api": "node --watch-path=server --watch-path=shared server/index.ts --load-env",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",

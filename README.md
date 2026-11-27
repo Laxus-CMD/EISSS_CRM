@@ -27,7 +27,7 @@ cp .env.server.example .env.server.local
 | --- | --- | --- |
 | `NODE_ENV` | `development` | `production` turns on secure cookies, HTTPS and HSTS, and refuses PGlite and seeding |
 | `PORT` | `8787` | API port |
-| `DATABASE_URL` | `server/.data/pglite` | A `postgres://` URL, or a folder for the embedded PGlite database |
+| `DATABASE_URL` | `.data/pglite` | A `postgres://` URL, or a folder for the embedded PGlite database |
 | `APP_ORIGIN` | `http://localhost:5173` | Origins allowed to make state-changing requests (CSRF check) |
 | `SESSION_IDLE_HOURS` | `8` | A session ends after this long without a request |
 | `SESSION_TTL_HOURS` | `72` | A session ends this long after sign-in, whatever happens |
@@ -40,7 +40,7 @@ cp .env.server.example .env.server.local
 
 ### 3. Database
 
-Locally nothing needs installing. Leave `DATABASE_URL` unset and the API uses PGlite (Postgres compiled to WebAssembly) in `server/.data/pglite`. Delete that folder to start over. PGlite allows one process at a time, so stop `dev:api` before running a `db:*` command.
+Locally nothing needs installing. Leave `DATABASE_URL` unset and the API uses PGlite (Postgres compiled to WebAssembly) in `.data/pglite`. Delete that folder to start over. PGlite allows one process at a time, so stop `dev:api` before running a `db:*` command.
 
 To use a real Postgres instead, set `DATABASE_URL=postgres://user:password@localhost:5432/eisss_crm` in `.env.server.local`. PostgreSQL 15 or newer.
 

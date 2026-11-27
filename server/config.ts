@@ -74,7 +74,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     ...c,
     HOST: c.HOST ?? (isProduction ? '0.0.0.0' : '127.0.0.1'),
-    DATABASE_URL: c.DATABASE_URL ?? (c.NODE_ENV === 'test' ? 'memory://' : 'server/.data/pglite'),
+    DATABASE_URL: c.DATABASE_URL ?? (c.NODE_ENV === 'test' ? 'memory://' : '.data/pglite'),
     APP_ORIGINS: c.APP_ORIGIN.split(',')
       .map((o) => o.trim().replace(/\/+$/, ''))
       .filter(Boolean),

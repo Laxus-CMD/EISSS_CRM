@@ -1,5 +1,5 @@
 // Adapted from College Hub (MIT). See THIRD_PARTY_NOTICES.md.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import { createServer as createHttps } from 'node:https'
 import { consoleLogger, createApp } from './app.ts'
@@ -8,6 +8,10 @@ import { connectDb } from './db.ts'
 import { migrate } from './migrate.ts'
 import { purgeRateLimits } from './rateLimit.ts'
 import { purgeExpiredSessions } from './sessions.ts'
+
+// `npm run dev:api` loads the local env file here rather than with --env-file: on Windows, Node's
+// watch mode kept restarting when the flag was used together with the embedded database.
+if (process.argv.includes('--load-env') && existsSync('.env.server.local')) process.loadEnvFile('.env.server.local')
 
 const log = consoleLogger
 const config = loadConfig()
