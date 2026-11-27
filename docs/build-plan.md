@@ -1,0 +1,56 @@
+# Build plan
+
+The loop works through these slices in order. Each slice runs lint, tests and build, gets a code review, and is committed locally. Nothing is pushed.
+
+Rules that hold for every slice:
+- Fake data only.
+- No new libraries without asking.
+- No tables for a later phase.
+- Accounting treatment, tax rates, account mappings and stock costing are never guessed. They are editable settings with labeled synthetic values, and each question goes under Open questions.
+
+## Phase 3: Accounting
+
+- [ ] 3.0 Review and commit Codex's work: the CRM fixes first, then the ledger, documents and reports.
+- [ ] 3.1 Mount the chart of accounts, tax rate and report routes. Add the Config and Reports screens to Accounting. Let a finance approver add the next period.
+- [ ] 3.2 Posting mappings per entity, as editable settings: document kind to debit and credit accounts. A document builds its journal from the mapping. A missing mapping is rejected before a number is allocated. Tax is worked out from the rate in effect on the document date.
+- [ ] 3.3 Documents screen in Accounting: invoices (from a customer or a deal), receipts, bills, expenses and bill payments. Approve, post and void. A voided document keeps its number.
+- [ ] 3.4 Receivables and payables aging from posted documents and their settlements. Every report has a table view.
+- [ ] 3.5 Customer 360 shows invoices, payments and balance. Sales reps see invoice status for their own accounts. Overview shows collections and bills due, grouped by due date.
+- [ ] 3.6 Structured invoice export, labeled as not the official tax office format until confirmed. Exports are audited.
+- [ ] 3.7 Phase 3 docs: README, permissions, decisions and the accounting changelog. Record what PostgreSQL checks still need CI.
+
+## Phase 4: Operations
+
+- [ ] 4.1 Items, and the supplier view of accounts.
+- [ ] 4.2 Quotes and sales orders. A sales order becomes an invoice through accounting's server functions.
+- [ ] 4.3 Purchase orders with approval (the creator can't approve) and receiving. Goods received become a bill.
+- [ ] 4.4 Stock movements and stock on hand, in quantities. Stock value waits for the costing decision.
+- [ ] 4.5 Projects with budget against actual cost from posted bills and expenses.
+- [ ] 4.6 Customer 360 orders, Overview items for operations, and Phase 4 docs.
+
+## Phase 5: HR
+
+- [ ] 5.1 Full employee records, department and manager screens. No pay, government IDs, bank details, health data, home address or birth date.
+- [ ] 5.2 Leave types and balances. Balances change only through recorded grants and adjustments.
+- [ ] 5.3 Leave requests and approvals. Managers approve their team. Nobody approves their own. No medical details.
+- [ ] 5.4 Overview approvals and Phase 5 docs.
+
+## Phase 6: Switch-over tools
+
+- [ ] 6.1 Import of old data: customers, suppliers, items and employees, with a dry run.
+- [ ] 6.2 Opening balances as one balanced journal into a configured opening balance account.
+- [ ] 6.3 Parallel run check: compare an imported old trial balance with ours for a period.
+- [ ] 6.4 Switch-over checklist, including the backup and tested restore that must exist before real data.
+
+The parallel run itself and the switch are the owner's job. They need real data.
+
+## Open questions for the owner and accountant
+
+- Chart of accounts and which account each document kind posts to.
+- Which tax rates apply, from which dates, and how tax is rounded (per line or per document).
+- Which document kinds need approval, and whether expenses do.
+- Whether a closed period can ever be reopened, and by whom.
+- The tax office export format for invoices.
+- How stock is costed (for example FIFO or weighted average), and when cost of goods sold is posted.
+- Leave types, yearly entitlements and whether unused leave carries over.
+- The opening balance account and the cutover date.

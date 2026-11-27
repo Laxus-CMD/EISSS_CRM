@@ -58,6 +58,9 @@ export interface Capabilities {
   stagesManage: boolean
   /** CSV import of accounts and contacts, and whose rows it may create. Never wider than this. */
   importScope: Scope
+  accountingRead: boolean
+  journalPost: boolean
+  accountingClose: boolean
 }
 
 const NONE: Capabilities = {
@@ -71,6 +74,9 @@ const NONE: Capabilities = {
   auditRead: false,
   stagesManage: false,
   importScope: 'none',
+  accountingRead: false,
+  journalPost: false,
+  accountingClose: false,
 }
 
 /** What each role adds on its own. */
@@ -79,11 +85,11 @@ const GRANTS: Record<Role, Partial<Capabilities>> = {
   sales_rep: { accountsRead: 'own', accountsWrite: 'own' },
   sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team', stagesManage: true, importScope: 'team' },
   director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true },
-  finance_staff: { accountsRead: 'all' },
-  finance_approver: { accountsRead: 'all' },
+  finance_staff: { accountsRead: 'all', accountingRead: true, journalPost: true },
+  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true },
   operations: { accountsRead: 'all' },
   hr: { employeesRead: 'all', employeesWrite: true },
-  leadership: { accountsRead: 'all', employeesRead: 'all' },
+  leadership: { accountsRead: 'all', employeesRead: 'all', accountingRead: true },
   admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true, stagesManage: true, importScope: 'all' },
 }
 
@@ -109,6 +115,9 @@ export function capabilities(roles: readonly Role[], hasReports: boolean): Capab
     caps.auditRead ||= Boolean(g.auditRead)
     caps.stagesManage ||= Boolean(g.stagesManage)
     if (g.importScope) caps.importScope = widest(caps.importScope, g.importScope)
+    caps.accountingRead ||= Boolean(g.accountingRead)
+    caps.journalPost ||= Boolean(g.journalPost)
+    caps.accountingClose ||= Boolean(g.accountingClose)
   }
   if (hasReports && caps.employeesRead === 'self') caps.employeesRead = 'tree'
   return caps

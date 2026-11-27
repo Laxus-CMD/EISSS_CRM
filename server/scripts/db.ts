@@ -8,6 +8,7 @@
  * Stop the dev API first when using the local PGlite database: it allows one process at a time.
  */
 import { loadConfig } from '../config.ts'
+import { seedAccountingSample } from '../accounting/sample.ts'
 import { audit } from '../core/audit/audit.ts'
 import { connectDb } from '../db.ts'
 import { migrate } from '../migrate.ts'
@@ -34,6 +35,7 @@ try {
     await seedUsers(db, config.DEV_SEED_PASSWORD, scrypt, console.log)
     await seedSample(db, console.log)
     await seedCrmSample(db, console.log)
+    await seedAccountingSample(db, new Date(), config.COMPANY_TIMEZONE)
     console.table(SEED_USERS.map(({ email, roles }) => ({ email, roles: roles.join(', ') })))
     console.log('Password for all of them: the DEV_SEED_PASSWORD in your .env.server.local')
   } else if (command === 'create-admin') {
