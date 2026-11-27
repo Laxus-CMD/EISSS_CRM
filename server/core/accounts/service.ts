@@ -163,7 +163,7 @@ export async function ownerCandidates(t: Queryable, actor: Actor) {
   return rows
 }
 
-async function assertOwnerAllowed(t: Queryable, actor: Actor, ownerId: string, scope: typeof actor.caps.accountsReassign) {
+export async function assertOwnerAllowed(t: Queryable, actor: Actor, ownerId: string, scope: typeof actor.caps.accountsReassign) {
   const p = new Params([ownerId])
   const { rows } = await t.query<{ ok: boolean }>(
     `SELECT (${ownerIn(scope, actor, p, 'u.id')}) AS ok FROM users u

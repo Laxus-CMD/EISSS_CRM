@@ -6,16 +6,20 @@ import { actorOf, parse } from '../../http.ts'
 import { likePattern } from '../../validation.ts'
 import { accountWhere } from '../accounts/service.ts'
 import { contactWhere } from '../contacts/service.ts'
+import { dealWhere } from '../deals/service.ts'
+import { leadWhere } from '../leads/service.ts'
 import { employeeWhere } from '../employees/service.ts'
 
-export type SearchKind = 'account' | 'contact' | 'employee' | 'user'
+export type SearchKind = 'account' | 'contact' | 'lead' | 'deal' | 'employee' | 'user'
+
+const LEAD_STATUS: Record<string, string> = { new: 'New lead', working: 'Working', converted: 'Converted', disqualified: 'Disqualified' }
 
 export interface SearchHit {
   kind: SearchKind
   id: string
   title: string
   subtitle: string
-  /** For contacts: the account to open. */
+  /** For contacts and deals: the account to open. */
   accountId?: string
   isSample?: boolean
 }
@@ -60,6 +64,26 @@ export function searchRoutes(db: Db): Router {
       for (const r of contacts) {
         hits.push({ kind: 'contact', id: r.id, title: r.full_name, subtitle: [r.job_title, r.account_name].filter(Boolean).join(' · '), accountId: r.account_id, isSample: r.is_sample })
       }
+
+      const l = new Params()
+      const lw = leadWhere(actor, l, { pattern, archived: false })
+      const { rows: leads } = await db.query<{ id: string; full_name: string; company_name: string | null; status: string; is_sample: boolean }>(
+        `SELECT l.id, l.full_name, l.company_name, l.status, l.is_sample FROM leads l WHERE ${lw} ORDER BY lower(l.full_name) LIMIT ${PER_KIND}`,
+        l.values,
+      )
+      for (const r of leads) {
+        hits.push({ kind: 'lead', id: r.id, title: r.full_name, subtitle: [r.company_name, LEAD_STATUS[r.status]].filter(Boolean).join(' · '), isSample: r.is_sample })
+      }
+
+      const d = new Params()
+      const dw = dealWhere(actor, d, { pattern, archived: false })
+      const { rows: deals } = await db.query<{ id: string; name: string; account_id: string; account_name: string; stage: string; is_sample: boolean }>(
+        `SELECT d.id, d.name, d.account_id, a.name AS account_name, s.name AS stage, d.is_sample
+           FROM deals d JOIN accounts a ON a.id = d.account_id JOIN deal_stages s ON s.id = d.stage_id
+          WHERE ${dw} ORDER BY lower(d.name) LIMIT ${PER_KIND}`,
+        d.values,
+      )
+      for (const r of deals) hits.push({ kind: 'deal', id: r.id, title: r.name, subtitle: `${r.account_name} · ${r.stage}`, accountId: r.account_id, isSample: r.is_sample })
     }
 
     const e = new Params()

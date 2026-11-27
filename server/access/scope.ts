@@ -57,3 +57,7 @@ export function employeesVisible(actor: Actor, p: Params, e = 'e'): string {
       return `${e}.user_id = ${p.add(actor.userId)}`
   }
 }
+
+/** Leads carry their own owner and use the same scope words as accounts. */
+export const leadsVisible = (actor: Actor, p: Params, l = 'l') => ownerIn(actor.caps.accountsRead, actor, p, `${l}.owner_id`)
+export const leadsEditable = (actor: Actor, p: Params, l = 'l') => ownerIn(actor.caps.accountsWrite, actor, p, `${l}.owner_id`)

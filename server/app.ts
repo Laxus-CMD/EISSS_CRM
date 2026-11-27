@@ -4,6 +4,9 @@ import helmet from 'helmet'
 import { authRoutes, DEFAULT_LIMITS, type AuthLimits } from './auth/routes.ts'
 import type { Config } from './config.ts'
 import { accountRoutes } from './core/accounts/routes.ts'
+import { activityRoutes } from './core/activities/routes.ts'
+import { dealRoutes, stageRoutes } from './core/deals/routes.ts'
+import { leadRoutes } from './core/leads/routes.ts'
 import { auditRoutes } from './core/audit/routes.ts'
 import { contactRoutes } from './core/contacts/routes.ts'
 import { departmentRoutes, employeeRoutes } from './core/employees/routes.ts'
@@ -74,6 +77,10 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/contacts', contactRoutes(db))
   app.use('/api/employees', employeeRoutes(db))
   app.use('/api/departments', departmentRoutes(db))
+  app.use('/api/leads', leadRoutes(db))
+  app.use('/api/deals', dealRoutes(db, config))
+  app.use('/api/stages', stageRoutes(db))
+  app.use('/api/activities', activityRoutes(db))
   app.use('/api/search', searchRoutes(db))
   app.use('/api/overview', overviewRoutes(db))
   app.get('/api/config', (_req, res) => {

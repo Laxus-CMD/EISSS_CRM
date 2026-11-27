@@ -112,3 +112,20 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
   }
   return out
 }
+
+/** A calendar date as YYYY-MM-DD, or null. Checked to be a real day. */
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-31.')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`)
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s)
+  }, 'That date does not exist.')
+
+/** Whole centavos. Null means no amount, which is not zero. */
+export const amountMinor = z
+  .number({ error: 'Send the amount as whole centavos.' })
+  .int('Send the amount as whole centavos.')
+  .min(0, 'Amounts cannot be negative.')
+  .max(100_000_000_000_000, 'That amount is too large.')
+  .nullable()

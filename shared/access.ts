@@ -20,15 +20,15 @@ export type Role = (typeof ROLES)[number]
 
 export const ROLE_INFO: Record<Role, { label: string; summary: string }> = {
   employee: { label: 'Employee', summary: 'Own profile. Own leave comes in Phase 5.' },
-  sales_rep: { label: 'Sales rep', summary: 'Accounts they own, and their contacts.' },
-  sales_manager: { label: 'Sales manager', summary: 'Accounts owned by them or anyone in their reporting tree.' },
+  sales_rep: { label: 'Sales rep', summary: 'Leads, accounts and deals they own, with contacts and activities.' },
+  sales_manager: { label: 'Sales manager', summary: 'Everything owned by them or their reporting tree. Imports CSV for the team and manages deal stages.' },
   director: { label: 'Director', summary: 'Sees every account and reassigns owners company-wide.' },
   finance_staff: { label: 'Finance staff', summary: 'Reads every account. Creates money records from Phase 3.' },
   finance_approver: { label: 'Finance approver', summary: 'Reads every account. Approves and closes periods from Phase 3.' },
   operations: { label: 'Operations', summary: 'Reads every account. Items, orders and stock come in Phase 4.' },
   hr: { label: 'HR', summary: 'Employee records and departments.' },
   leadership: { label: 'Leadership', summary: 'Reads company-wide records. Never edits.' },
-  admin: { label: 'Admin', summary: 'Users, roles and the audit log. No business data unless another role gives it.' },
+  admin: { label: 'Admin', summary: 'Users, roles, the audit log, deal stages and CSV imports. Reads no business data unless another role gives it.' },
 }
 
 export const isRole = (v: unknown): v is Role => (ROLES as readonly unknown[]).includes(v)
@@ -54,6 +54,10 @@ export interface Capabilities {
   employeesLink: boolean
   usersAdmin: boolean
   auditRead: boolean
+  /** Rename, reorder, add and archive deal stages. */
+  stagesManage: boolean
+  /** CSV import of accounts and contacts, and whose rows it may create. Never wider than this. */
+  importScope: Scope
 }
 
 const NONE: Capabilities = {
@@ -65,20 +69,22 @@ const NONE: Capabilities = {
   employeesLink: false,
   usersAdmin: false,
   auditRead: false,
+  stagesManage: false,
+  importScope: 'none',
 }
 
 /** What each role adds on its own. */
 const GRANTS: Record<Role, Partial<Capabilities>> = {
   employee: {},
   sales_rep: { accountsRead: 'own', accountsWrite: 'own' },
-  sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team' },
-  director: { accountsRead: 'all', accountsReassign: 'all' },
+  sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team', stagesManage: true, importScope: 'team' },
+  director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true },
   finance_staff: { accountsRead: 'all' },
   finance_approver: { accountsRead: 'all' },
   operations: { accountsRead: 'all' },
   hr: { employeesRead: 'all', employeesWrite: true },
   leadership: { accountsRead: 'all', employeesRead: 'all' },
-  admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true },
+  admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true, stagesManage: true, importScope: 'all' },
 }
 
 const EMPLOYEE_ORDER: EmployeeScope[] = ['self', 'tree', 'all']
@@ -101,6 +107,8 @@ export function capabilities(roles: readonly Role[], hasReports: boolean): Capab
     caps.employeesLink ||= Boolean(g.employeesLink)
     caps.usersAdmin ||= Boolean(g.usersAdmin)
     caps.auditRead ||= Boolean(g.auditRead)
+    caps.stagesManage ||= Boolean(g.stagesManage)
+    if (g.importScope) caps.importScope = widest(caps.importScope, g.importScope)
   }
   if (hasReports && caps.employeesRead === 'self') caps.employeesRead = 'tree'
   return caps
