@@ -1,0 +1,74 @@
+// Adapted from College Hub (MIT). See THIRD_PARTY_NOTICES.md.
+import express from 'express'
+import helmet from 'helmet'
+import { authRoutes, DEFAULT_LIMITS, type AuthLimits } from './auth/routes.ts'
+import type { Config } from './config.ts'
+import { auditRoutes } from './core/audit/routes.ts'
+import { userRoutes } from './core/users/routes.ts'
+import type { Db } from './db.ts'
+import { csrfGuard, errorHandler, HttpError, httpsOnly, loadSession, requireAuth } from './http.ts'
+
+export interface Logger {
+  info(msg: string): void
+  error(msg: string, err?: unknown): void
+}
+
+export const consoleLogger: Logger = {
+  info: (msg) => console.log(`[api] ${msg}`),
+  error: (msg, err) => console.error(`[api] ${msg}`, err),
+}
+
+export interface AppOptions {
+  log?: Logger
+  limits?: AuthLimits
+}
+
+export function createApp(db: Db, config: Config, { log = consoleLogger, limits = DEFAULT_LIMITS }: AppOptions = {}) {
+  const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', config.TRUST_PROXY)
+
+  // The API only returns JSON, so the strictest CSP applies. HSTS only in production.
+  app.use(
+    helmet({
+      contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      strictTransportSecurity: config.isProduction ? { maxAge: 63_072_000, includeSubDomains: true, preload: false } : false,
+    }),
+  )
+  app.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    next()
+  })
+  app.use(httpsOnly(config))
+
+  if (config.NODE_ENV !== 'test') {
+    app.use((req, res, next) => {
+      const start = performance.now()
+      // Method, path and status only. Never bodies, cookies or query strings.
+      res.on('finish', () => log.info(`${req.method} ${req.originalUrl.split('?')[0]} ${res.statusCode} ${Math.round(performance.now() - start)}ms`))
+      next()
+    })
+  }
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await db.query('SELECT 1')
+      res.json({ ok: true })
+    } catch {
+      res.status(503).json({ ok: false })
+    }
+  })
+
+  app.use('/api', csrfGuard(config), loadSession(db, config), express.json({ limit: '32kb' }))
+  app.use('/api/auth', authRoutes(db, config, limits))
+  // Everything below needs a signed-in, active user. Roles are checked per route and in services.
+  app.use('/api', requireAuth)
+  app.use('/api/admin/users', userRoutes(db, config))
+  app.use('/api/admin/audit', auditRoutes(db))
+  app.use('/api', () => {
+    throw new HttpError(404, 'Not found.')
+  })
+
+  app.use(errorHandler(log.error))
+  return app
+}

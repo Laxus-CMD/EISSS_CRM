@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { capabilities, ROLES } from './access.ts'
+
+describe('capabilities', () => {
+  it('gives nothing beyond your own profile with no role', () => {
+    expect(capabilities([], false)).toMatchObject({ accountsRead: 'none', accountsWrite: 'none', employeesRead: 'self', usersAdmin: false })
+  })
+
+  it('keeps admins away from business data', () => {
+    const c = capabilities(['admin'], false)
+    expect(c.accountsRead).toBe('none')
+    expect(c.accountsWrite).toBe('none')
+    expect(c.employeesWrite).toBe(false)
+    expect(c.usersAdmin).toBe(true)
+  })
+
+  it('takes the widest right when roles combine', () => {
+    const c = capabilities(['sales_rep', 'leadership'], false)
+    expect(c.accountsRead).toBe('all')
+    // Leadership reads company-wide but its write right stays the rep's own.
+    expect(c.accountsWrite).toBe('own')
+  })
+
+  it('lets the director reassign everywhere but not edit', () => {
+    const c = capabilities(['director'], false)
+    expect([c.accountsRead, c.accountsReassign, c.accountsWrite]).toEqual(['all', 'all', 'none'])
+  })
+
+  it('never lets leadership change anything', () => {
+    const c = capabilities(['leadership'], true)
+    expect([c.accountsWrite, c.accountsReassign, c.employeesWrite, c.employeesLink]).toEqual(['none', 'none', false, false])
+  })
+
+  it('shows managers their reporting tree', () => {
+    expect(capabilities(['employee'], true).employeesRead).toBe('tree')
+    expect(capabilities(['hr'], true).employeesRead).toBe('all')
+  })
+
+  it('knows every role', () => {
+    for (const r of ROLES) expect(() => capabilities([r], false)).not.toThrow()
+  })
+})

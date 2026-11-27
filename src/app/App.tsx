@@ -1,28 +1,69 @@
-import { House } from 'lucide-react'
+import type { Capabilities } from '@shared/access'
+import { House, ShieldCheck } from 'lucide-react'
 import { useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
+import OverviewPage from '@/app/OverviewPage'
 import { Sidebar, type MenuItem } from '@/app/Sidebar'
 import { ToastHost } from '@/app/ToastHost'
-import { PageHeader } from '@/components/ui/PageHeader'
-import { useRoute } from '@/lib/route'
+import { Loading } from '@/components/ui/States'
+import AdminPage from '@/features/admin/AdminPage'
+import { AccountControls } from '@/features/auth/AccountControls'
+import LoginPage from '@/features/auth/LoginPage'
+import { useRoute, type Page, type Route } from '@/lib/route'
+import { useAuthStore } from '@/store/useAuthStore'
 import { useApplyTheme } from '@/store/useThemeStore'
 
-const MENU: MenuItem[] = [{ page: 'overview', label: 'Overview', short: 'Overview', icon: House }]
+interface PageDef extends MenuItem {
+  /** Whether the menu shows it. The API refuses anyone else anyway. */
+  allowed: (c: Capabilities) => boolean
+  render: (route: Route) => React.JSX.Element
+}
+
+const PAGE_DEFS: PageDef[] = [
+  { page: 'overview', label: 'Overview', short: 'Overview', icon: House, allowed: () => true, render: () => <OverviewPage /> },
+  { page: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, allowed: (c) => c.usersAdmin, render: (r) => <AdminPage route={r} /> },
+]
 
 export default function App() {
   const route = useRoute()
   useApplyTheme()
+  const phase = useAuthStore((s) => s.phase)
+  const caps = useAuthStore((s) => s.me?.caps ?? null)
+
+  useEffect(() => {
+    void useAuthStore.getState().check()
+  }, [])
 
   useEffect(() => {
     if (window.scrollY > 0) window.scrollTo({ top: 0 })
   }, [route.page])
 
+  if (phase === 'checking') {
+    return (
+      <main className="grid min-h-svh place-items-center">
+        <Loading label="Checking your session" />
+      </main>
+    )
+  }
+  if (phase === 'signed-out' || !caps) {
+    return (
+      <>
+        <LoginPage />
+        <AppearanceHost />
+      </>
+    )
+  }
+
+  const pages = PAGE_DEFS.filter((p) => p.allowed(caps))
+  const current = pages.find((p) => p.page === route.page) ?? pages[0]!
+  const page: Page = current.page
+
   return (
     <div className="grid min-h-svh grid-cols-[minmax(0,1fr)] lg:grid-cols-[264px_minmax(0,1fr)]">
-      <Sidebar page={route.page} menu={MENU} />
+      <Sidebar page={page} menu={pages} account={<AccountControls />} />
       <main className="min-w-0 px-4 pt-4 pb-[calc(96px+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-9 lg:pb-14 xl:px-12">
-        <div className="mx-auto max-w-[1180px]">
-          <PageHeader title="Overview" subtitle="The app shell is ready. Sign-in comes next." />
+        <div key={page} className="mx-auto max-w-[1180px] animate-[fade-in_200ms_ease-out]">
+          {current.render(route)}
         </div>
       </main>
       <AppearanceHost />

@@ -1,0 +1,107 @@
+/**
+ * Roles and what they allow, as pure data and pure functions. The server enforces these on every
+ * request (server/access/). The app reads the same answers from /api/auth/me only to hide what
+ * someone cannot use. Hiding is never the security.
+ */
+
+export const ROLES = [
+  'employee',
+  'sales_rep',
+  'sales_manager',
+  'director',
+  'finance_staff',
+  'finance_approver',
+  'operations',
+  'hr',
+  'leadership',
+  'admin',
+] as const
+export type Role = (typeof ROLES)[number]
+
+export const ROLE_INFO: Record<Role, { label: string; summary: string }> = {
+  employee: { label: 'Employee', summary: 'Own profile. Own leave comes in Phase 5.' },
+  sales_rep: { label: 'Sales rep', summary: 'Accounts they own, and their contacts.' },
+  sales_manager: { label: 'Sales manager', summary: 'Accounts owned by them or anyone in their reporting tree.' },
+  director: { label: 'Director', summary: 'Sees every account and reassigns owners company-wide.' },
+  finance_staff: { label: 'Finance staff', summary: 'Reads every account. Creates money records from Phase 3.' },
+  finance_approver: { label: 'Finance approver', summary: 'Reads every account. Approves and closes periods from Phase 3.' },
+  operations: { label: 'Operations', summary: 'Reads every account. Items, orders and stock come in Phase 4.' },
+  hr: { label: 'HR', summary: 'Employee records and departments.' },
+  leadership: { label: 'Leadership', summary: 'Reads company-wide records. Never edits.' },
+  admin: { label: 'Admin', summary: 'Users, roles and the audit log. No business data unless another role gives it.' },
+}
+
+export const isRole = (v: unknown): v is Role => (ROLES as readonly unknown[]).includes(v)
+
+/** How far a right reaches. Ordered from least to most. */
+export const SCOPES = ['none', 'own', 'team', 'all'] as const
+export type Scope = (typeof SCOPES)[number]
+const widest = (a: Scope, b: Scope): Scope => (SCOPES.indexOf(a) >= SCOPES.indexOf(b) ? a : b)
+
+export type EmployeeScope = 'self' | 'tree' | 'all'
+
+export interface Capabilities {
+  /** Accounts, their contacts, Customer 360, and their search hits and counts. */
+  accountsRead: Scope
+  /** Create, edit, archive and restore accounts and their contacts. */
+  accountsWrite: Scope
+  /** Give an account to another owner. "team" means only to people in your team. */
+  accountsReassign: Scope
+  employeesRead: EmployeeScope
+  /** Create and edit employee records and departments. */
+  employeesWrite: boolean
+  /** Set an employee's manager and which login belongs to them. */
+  employeesLink: boolean
+  usersAdmin: boolean
+  auditRead: boolean
+}
+
+const NONE: Capabilities = {
+  accountsRead: 'none',
+  accountsWrite: 'none',
+  accountsReassign: 'none',
+  employeesRead: 'self',
+  employeesWrite: false,
+  employeesLink: false,
+  usersAdmin: false,
+  auditRead: false,
+}
+
+/** What each role adds on its own. */
+const GRANTS: Record<Role, Partial<Capabilities>> = {
+  employee: {},
+  sales_rep: { accountsRead: 'own', accountsWrite: 'own' },
+  sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team' },
+  director: { accountsRead: 'all', accountsReassign: 'all' },
+  finance_staff: { accountsRead: 'all' },
+  finance_approver: { accountsRead: 'all' },
+  operations: { accountsRead: 'all' },
+  hr: { employeesRead: 'all', employeesWrite: true },
+  leadership: { accountsRead: 'all', employeesRead: 'all' },
+  admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true },
+}
+
+const EMPLOYEE_ORDER: EmployeeScope[] = ['self', 'tree', 'all']
+
+/**
+ * Several roles add up: each right is the widest any role gives. Anyone with direct reports also
+ * sees their reporting tree.
+ */
+export function capabilities(roles: readonly Role[], hasReports: boolean): Capabilities {
+  const caps = { ...NONE }
+  for (const role of roles) {
+    const g = GRANTS[role]
+    if (g.accountsRead) caps.accountsRead = widest(caps.accountsRead, g.accountsRead)
+    if (g.accountsWrite) caps.accountsWrite = widest(caps.accountsWrite, g.accountsWrite)
+    if (g.accountsReassign) caps.accountsReassign = widest(caps.accountsReassign, g.accountsReassign)
+    if (g.employeesRead && EMPLOYEE_ORDER.indexOf(g.employeesRead) > EMPLOYEE_ORDER.indexOf(caps.employeesRead)) {
+      caps.employeesRead = g.employeesRead
+    }
+    caps.employeesWrite ||= Boolean(g.employeesWrite)
+    caps.employeesLink ||= Boolean(g.employeesLink)
+    caps.usersAdmin ||= Boolean(g.usersAdmin)
+    caps.auditRead ||= Boolean(g.auditRead)
+  }
+  if (hasReports && caps.employeesRead === 'self') caps.employeesRead = 'tree'
+  return caps
+}
