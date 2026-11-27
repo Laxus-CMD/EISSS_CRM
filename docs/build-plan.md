@@ -2,6 +2,13 @@
 
 The loop works through these slices in order. Each slice runs lint, tests and build, gets a code review, and is committed locally. Nothing is pushed.
 
+How each slice runs:
+1. ARA (architecture-strategy agent) plans any slice that crosses module boundaries.
+2. A builder implements it. Lint, tests, build and the PostgreSQL suite must pass.
+3. CRA (code-reviewer agent) reviews it. Critical and High findings are fixed before commit.
+4. Commit locally. Never push.
+5. VLM (version-log-maintainer agent) updates CHANGELOG.md under Unreleased. At the end of a phase it previews the next version. Tagging and releasing wait for the owner.
+
 Rules that hold for every slice:
 - Fake data only.
 - No new libraries without asking.
