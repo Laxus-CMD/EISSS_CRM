@@ -145,6 +145,20 @@ export async function requireEditableAccount(t: Queryable, actor: Actor, id: str
   return a
 }
 
+/**
+ * For accounting: the account a document is for, if the actor may see it (404 otherwise), it is
+ * open and it is the right side (a customer for invoices and receipts, a supplier for the rest).
+ * Accounting never reads the accounts table itself.
+ */
+export async function requireBillableAccount(t: Queryable, actor: Actor, id: string, side: AccountKind): Promise<AccountRecord> {
+  const a = await getAccount(t, actor, id)
+  if (a.archivedAt) throw new HttpError(400, 'Check the highlighted fields.', { fields: { accountId: 'This account is archived. Restore it first.' } })
+  if (side === 'customer' ? !a.isCustomer : !a.isSupplier) {
+    throw new HttpError(400, 'Check the highlighted fields.', { fields: { accountId: `This document needs an account marked as a ${side}.` } })
+  }
+  return a
+}
+
 /** Owners must be active users who work accounts. */
 const OWNER_ROLES = ['sales_rep', 'sales_manager', 'director']
 

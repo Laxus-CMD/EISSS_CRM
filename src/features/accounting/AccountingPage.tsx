@@ -11,7 +11,7 @@ import { ApiError, get, post } from '@/lib/api'
 import { navigate, type Route } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useAuthStore } from '@/store/useAuthStore'
-import { ChartConfig, TaxRateConfig } from './Config'
+import { ChartConfig, MappingConfig, TaxRateConfig } from './Config'
 import { Reports } from './Reports'
 
 interface Entity { id: string; name: string; currency: string; isSample: boolean }
@@ -23,12 +23,13 @@ interface Journal { id: string; memo: string; entryOn: string; lines: Line[] }
 const base = '/accounting/entities'
 const input = 'border border-line bg-surface rounded px-2 py-1 text-ink'
 
-type Tab = 'periods' | 'journals' | 'chart' | 'tax-rates' | 'reports'
+type Tab = 'periods' | 'journals' | 'chart' | 'tax-rates' | 'mappings' | 'reports'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'periods', label: 'Periods' },
   { value: 'journals', label: 'Journals' },
   { value: 'chart', label: 'Chart of accounts' },
   { value: 'tax-rates', label: 'Tax rates' },
+  { value: 'mappings', label: 'Posting mappings' },
   { value: 'reports', label: 'Reports' },
 ]
 
@@ -40,7 +41,7 @@ export default function AccountingPage({ route }: { route: Route }) {
     <>
       <PageHeader
         title="Accounting"
-        subtitle="Periods, journals, the chart of accounts, tax rates and reports. Amounts are in PHP."
+        subtitle="Periods, journals, the chart of accounts, tax rates, posting mappings and reports. Amounts are in PHP."
         actions={
           entities.data && entities.data.entities.length > 1 && entity ? (
             <Label label="Legal entity">
@@ -83,6 +84,7 @@ function Ledger({ entity, tab }: { entity: Entity; tab: Tab }) {
   const setup = useLoad(() => get<Setup>(path + '/setup'), path)
   if (tab === 'chart') return <ChartConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
   if (tab === 'tax-rates') return <TaxRateConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
+  if (tab === 'mappings') return <MappingConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
   if (tab === 'reports') return <Reports path={path} sample={entity.isSample} />
   if (setup.state === 'loading') return <Loading label="Loading periods and accounts" />
   if (setup.state === 'error') return <ErrorState message={setup.error} onRetry={setup.reload} />

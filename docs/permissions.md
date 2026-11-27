@@ -37,10 +37,10 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 | Departments create, rename, archive | no | no | no | no | no | no | no | yes | no | no |
 | Users, roles, access, password reset | no | no | no | no | no | no | no | no | no | yes, never their own |
 | Audit log read | no | no | no | no | no | no | no | no | no | yes |
-| Accounting periods, journals, chart of accounts, tax rates and reports read | no | no | no | no | yes | yes | no | no | yes | no |
+| Accounting periods, journals, chart of accounts, tax rates, posting mappings and reports read | no | no | no | no | yes | yes | no | no | yes | no |
 | Post manual journals | no | no | no | no | yes | no | no | no | no | no |
 | Reverse journals, close a period, add the next period | no | no | no | no | no | yes | no | no | no | no |
-| Chart of accounts and tax rates add and edit | no | no | no | no | no | yes | no | no | no | no |
+| Chart of accounts, tax rates and posting mappings add and edit | no | no | no | no | no | yes | no | no | no | no |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.
@@ -56,6 +56,6 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 - **Admins** cannot change their own roles or access, and the last active admin cannot be removed.
 - **Permissions are read from the database on every request.** A role change applies on the next request. Turning off access ends every session at once.
 - **Fields shown** follow the same split: the login linked to an employee is only returned to HR, admins and the person themselves.
-- **Accounting configuration** is edited by the finance approver only (`accountingConfig`). Finance staff post journals but do not change the accounts or rates they post against. Reading follows `accountingRead`.
-- **Posted history stays true.** An account with posted journal lines keeps its code and classification; its name can change. An unclassified account can be classified once. A tax rate that documents used is never edited; a change is a new row with its start date.
+- **Accounting configuration** is edited by the finance approver only (`accountingConfig`). That covers the chart of accounts, tax rates with their rounding and posting mappings. Finance staff post journals and documents but do not change the accounts, rates or mappings they post against. Reading follows `accountingRead`.
+- **Posted history stays true.** An account with posted journal lines keeps its code and classification; its name can change. An unclassified account can be classified once. A tax rate or posting mapping that documents used is never edited; a change is a new row with its start date, after the latest document that used the old one.
 - **Periods** are added one at a time, the calendar month after the latest one. A closed period is never reopened.

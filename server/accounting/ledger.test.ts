@@ -49,7 +49,11 @@ it('seeds sample setup once using the company calendar', async () => {
   const sample = result.json.entities.find((row: { name: string }) => row.name === 'Synthetic ledger fixture')
   const setup = (await finance.as.get(`/accounting/entities/${sample.id}/setup`)).json
   expect(setup.entity.isSample).toBe(true)
-  expect(setup.accounts).toHaveLength(2)
+  expect(setup.accounts).toHaveLength(3)
+  const mappings = (await finance.as.get(`/accounting/entities/${sample.id}/posting-mappings`)).json.rows
+  expect(mappings.map((m: { kind: string }) => m.kind).sort()).toEqual(['bill', 'expense', 'invoice', 'payment', 'receipt'])
+  const rates = (await finance.as.get(`/accounting/entities/${sample.id}/tax-rates`)).json.rows
+  expect(rates).toMatchObject([{ code: 'SYNTHETIC-NOT-REAL', roundingScope: 'line', roundingMode: 'half_up' }])
   expect(setup.periods).toMatchObject([{ startsOn: '2026-02-01', endsOn: '2026-02-28' }])
 })
 

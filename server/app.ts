@@ -90,7 +90,7 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/import', importRoutes(db))
   app.use('/api/search', searchRoutes(db))
   app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db))
-  // documentsRouter stays off until posting mappings and tax calculation land (build plan 3.2 and 3.3).
+  // documentsRouter stays off until the Documents screen lands (build plan 3.3).
   // Aging reports answer 503 until posted documents feed them (build plan 3.4).
   app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {

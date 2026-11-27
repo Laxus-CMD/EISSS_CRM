@@ -124,10 +124,16 @@ describe('tax rates', () => {
   it('never edits a used rate in place: a change is a new dated row', async () => {
     const rate = (await approver.as.post(`${path}/tax-rates`, { code: 'SYN-U', startsOn: '2026-01-01', basisPoints: 1234 })).json.row
     const { rows: [party] } = await h.db.query<{ id: string }>("INSERT INTO accounts (name, owner_id) VALUES ('Synthetic customer', $1) RETURNING id", [staff.userId])
-    const payload = { items: [{ description: 'Fixture', netMinor: '100', tax: { label: 'SYN-U', effectiveOn: '2026-01-01', ratePercent: '12.34', amountMinor: '12' } }] }
+    const payload = { items: [{ description: 'Fixture', netMinor: '100' }], taxCode: 'SYN-U' }
+    const { rows: accts } = await h.db.query<{ id: string }>(
+      "INSERT INTO accounting_accounts (entity_id, code, name) VALUES ($1, 'U-DR', 'Synthetic dr'), ($1, 'U-CR', 'Synthetic cr'), ($1, 'U-TX', 'Synthetic tax') RETURNING id", [entity])
+    const { rows: [mapping] } = await h.db.query<{ id: string }>(
+      `INSERT INTO accounting_posting_mappings (entity_id, kind, starts_on, debit_account_id, credit_account_id, tax_account_id, tax_side)
+       VALUES ($1, 'invoice', '2026-01-01', $2, $3, $4, 'credit') RETURNING id`, [entity, accts[0]!.id, accts[1]!.id, accts[2]!.id])
     await h.db.query(
-      `INSERT INTO accounting_documents (entity_id, request_id, creator, kind, account_id, entry_on, total_minor, payload)
-       VALUES ($1, gen_random_uuid(), $2, 'invoice', $3, '2026-01-15', 112, $4)`, [entity, staff.userId, party!.id, JSON.stringify(payload)],
+      `INSERT INTO accounting_documents (entity_id, request_id, creator, kind, account_id, entry_on, net_minor, tax_minor, total_minor, mapping_id, tax_rate_id, payload)
+       VALUES ($1, gen_random_uuid(), $2, 'invoice', $3, '2026-01-15', 100, 12, 112, $4, $5, $6)`,
+      [entity, staff.userId, party!.id, mapping!.id, rate.id, JSON.stringify(payload)],
     )
     const listed = (await staff.as.get(`${path}/tax-rates`)).json.rows.find((r: { id: string }) => r.id === rate.id)
     expect(listed.inUse).toBe(true)

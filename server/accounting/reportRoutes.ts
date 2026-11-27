@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Db } from '../db.ts'
 import { actorOf, forbidden, HttpError, notFound, parse } from '../http.ts'
 import { isoDate, line, uuid, version } from '../validation.ts'
-import { createAccount, createTaxRate, listAccounts, listTaxRates, updateAccount, updateTaxRate } from './config.ts'
+import { createAccount, createMapping, createTaxRate, listAccounts, listMappings, listTaxRates, updateAccount, updateMapping, updateTaxRate } from './config.ts'
 import { agingReport, ledgerReport, type AgingSource } from './reports.ts'
 
 const canonicalId = uuid.transform((value) => value.toLowerCase())
@@ -12,14 +12,38 @@ const account = z.strictObject({
   name: line(160, 'Name').min(1),
   classification: z.enum(['asset', 'liability', 'equity', 'income', 'expense']),
 })
+// Rounding is optional and has no default: both left out (or null) means not configured yet.
 const taxRate = z.strictObject({
   code: line(40, 'Code').min(1),
   startsOn: isoDate,
   basisPoints: z.number().int().min(0).max(10000),
+  roundingScope: z.enum(['line', 'document']).nullable().optional().transform((v) => v ?? null),
+  roundingMode: z.enum(['half_up', 'half_even']).nullable().optional().transform((v) => v ?? null),
 })
+const bothOrNeither = (a: unknown, b: unknown) => (a === null) === (b === null)
+const roundingChecks = <T extends z.ZodType<{ roundingScope: unknown; roundingMode: unknown }>>(schema: T) => schema.refine(
+  (v) => bothOrNeither(v.roundingScope, v.roundingMode),
+  { message: 'Set both the rounding scope and the rounding mode, or neither.', path: ['roundingMode'] },
+)
+const taxRateCreate = roundingChecks(taxRate)
+const taxRateUpdate = roundingChecks(taxRate.extend({ version }))
+const mappingFields = z.strictObject({
+  kind: z.enum(['invoice', 'bill', 'expense', 'receipt', 'payment']),
+  startsOn: isoDate,
+  debitAccountId: canonicalId,
+  creditAccountId: canonicalId,
+  taxAccountId: canonicalId.nullable(),
+  taxSide: z.enum(['debit', 'credit']).nullable(),
+})
+type MappingShape = { debitAccountId: string; creditAccountId: string; taxAccountId: string | null; taxSide: string | null }
+const mappingChecks = <T extends z.ZodType<MappingShape>>(schema: T) => schema
+  .refine((v) => bothOrNeither(v.taxAccountId, v.taxSide), { message: 'Set both the tax account and the tax side, or neither.', path: ['taxSide'] })
+  .refine((v) => v.debitAccountId !== v.creditAccountId, { message: 'The debit and credit accounts must differ.', path: ['creditAccountId'] })
+const mappingCreate = mappingChecks(mappingFields)
+const mappingUpdate = mappingChecks(mappingFields.extend({ version }))
 const kinds = z.enum(['general-ledger', 'trial-balance', 'balance-sheet', 'profit-and-loss', 'receivables-aging', 'payables-aging'])
 
-/** Reports, chart of accounts and tax rates. Mounted after accountingRoutes, which checks accountingRead. */
+/** Reports, chart of accounts, tax rates and posting mappings. Mounted after accountingRoutes, which checks accountingRead. */
 export function reportRoutes(db: Db, agingSource?: AgingSource): Router {
   const router = Router()
 
@@ -71,14 +95,30 @@ export function reportRoutes(db: Db, agingSource?: AgingSource): Router {
   })
   router.post('/entities/:entityId/tax-rates', async (req, res) => {
     const entityId = await editableEntityOf(req)
-    const body = parse(taxRate, req.body)
+    const body = parse(taxRateCreate, req.body)
     res.status(201).json({ row: await db.tx((t) => createTaxRate(t, actorOf(req), entityId, body, req.ip)) })
   })
   router.put('/entities/:entityId/tax-rates/:id', async (req, res) => {
     const entityId = await editableEntityOf(req)
     const id = idOf(req)
-    const { version: v, ...body } = parse(taxRate.extend({ version }), req.body)
+    const { version: v, ...body } = parse(taxRateUpdate, req.body)
     res.json({ row: await db.tx((t) => updateTaxRate(t, actorOf(req), entityId, id, v, body, req.ip)) })
+  })
+
+  router.get('/entities/:entityId/posting-mappings', async (req, res) => {
+    const entityId = await entityOf(req)
+    res.json({ rows: await listMappings(db, entityId) })
+  })
+  router.post('/entities/:entityId/posting-mappings', async (req, res) => {
+    const entityId = await editableEntityOf(req)
+    const body = parse(mappingCreate, req.body)
+    res.status(201).json({ row: await db.tx((t) => createMapping(t, actorOf(req), entityId, body, req.ip)) })
+  })
+  router.put('/entities/:entityId/posting-mappings/:id', async (req, res) => {
+    const entityId = await editableEntityOf(req)
+    const id = idOf(req)
+    const { version: v, ...body } = parse(mappingUpdate, req.body)
+    res.json({ row: await db.tx((t) => updateMapping(t, actorOf(req), entityId, id, v, body, req.ip)) })
   })
   return router
 }

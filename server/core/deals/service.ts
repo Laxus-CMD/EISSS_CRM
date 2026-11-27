@@ -143,6 +143,17 @@ export async function getDeal(t: Queryable, actor: Actor, id: string): Promise<D
   return toRecord(rows[0])
 }
 
+/**
+ * For accounting: a deal the actor can see that belongs to the given account and is open.
+ * Another account's deal answers 404 like a missing one.
+ */
+export async function requireDealOfAccount(t: Queryable, actor: Actor, dealId: string, accountId: string): Promise<DealRecord> {
+  const deal = await getDeal(t, actor, dealId)
+  if (deal.account.id !== accountId) throw notFound('deal')
+  if (deal.archivedAt) throw new HttpError(400, 'Check the highlighted fields.', { fields: { dealId: 'This deal is archived.' } })
+  return deal
+}
+
 async function stageKind(t: Queryable, stageId: string): Promise<StageKind> {
   // Hold the destination active through the deal write.
   const { rows } = await t.query<{ kind: StageKind }>('SELECT kind FROM deal_stages WHERE id = $1 AND archived_at IS NULL FOR SHARE', [stageId])

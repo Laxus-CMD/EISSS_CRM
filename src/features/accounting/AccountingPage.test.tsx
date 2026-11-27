@@ -23,8 +23,14 @@ const chart = {
 }
 const rates = {
   rows: [
-    { id: 't1', code: 'SYNTHETIC-NOT-REAL', startsOn: '2026-01-01', basisPoints: 1234, version: 1, inUse: true },
-    { id: 't2', code: 'SYNTHETIC-NOT-REAL', startsOn: '2026-07-01', basisPoints: 1250, version: 1, inUse: false },
+    { id: 't1', code: 'SYNTHETIC-NOT-REAL', startsOn: '2026-01-01', basisPoints: 1234, version: 1, inUse: true, roundingScope: 'line', roundingMode: 'half_up' },
+    { id: 't2', code: 'SYNTHETIC-NOT-REAL', startsOn: '2026-07-01', basisPoints: 1250, version: 1, inUse: false, roundingScope: null, roundingMode: null },
+  ],
+}
+const mappings = {
+  rows: [
+    { id: 'm1', kind: 'invoice', startsOn: '2026-01-01', debitAccountId: 'a1', creditAccountId: 'a2', taxAccountId: null, taxSide: null, version: 1, inUse: true },
+    { id: 'm2', kind: 'payment', startsOn: '2026-01-01', debitAccountId: 'a2', creditAccountId: 'a1', taxAccountId: null, taxSide: null, version: 1, inUse: false },
   ],
 }
 const trialBalance = {
@@ -44,6 +50,7 @@ function api(roles: Role[]) {
     'GET /accounting/entities/:id/setup': () => ({ json: setup }),
     'GET /accounting/entities/:id/chart': () => ({ json: chart }),
     'GET /accounting/entities/:id/tax-rates': () => ({ json: rates }),
+    'GET /accounting/entities/:id/posting-mappings': () => ({ json: mappings }),
     'GET /accounting/entities/:id/reports/:kind': () => ({ json: trialBalance }),
     'POST /accounting/entities/:id/periods': () => ({ status: 201, json: { period: { id: 'p2' } } }),
   })
@@ -78,6 +85,23 @@ describe('Accounting tabs', () => {
     expect(screen.getByRole('button', { name: 'Add a new dated row for SYNTHETIC-NOT-REAL' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit rate SYNTHETIC-NOT-REAL from 2026-01-01' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit rate SYNTHETIC-NOT-REAL from 2026-07-01' })).toBeInTheDocument()
+    expect(screen.getByText('Per line, half up')).toBeInTheDocument()
+    expect(screen.getByText('Not set')).toBeInTheDocument()
+  })
+
+  it('shows posting mappings with bill payment labeled, and used rows change only by a new dated row', async () => {
+    window.location.hash = `#/accounting/${ENTITY}/mappings`
+    api(['finance_approver'])
+    render(<App />)
+    expect(await screen.findByText('Bill payment')).toBeInTheDocument()
+    expect(screen.getByText(/Sample mappings are synthetic/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add a new dated row for Invoice' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit mapping Invoice from 2026-01-01' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit mapping Bill payment from 2026-01-01' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Tax side'), 'credit')
+    expect(within(dialog).getByRole('button', { name: 'Save mapping' })).toBeDisabled()
+    expect(within(dialog).getByText('Set both the tax account and the tax side, or neither.')).toBeInTheDocument()
   })
 
   it('shows reports as tables with exact money and says aging is not built yet', async () => {
@@ -102,6 +126,9 @@ describe('Accounting tabs', () => {
     expect(await screen.findByText('Fixture account B')).toBeInTheDocument()
     expect(screen.getByText('Unclassified')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Edit|Add account/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Posting mappings' }))
+    expect(await screen.findByText('Bill payment')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Edit|Add mapping|Add dated/ })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Periods' }))
     expect(await screen.findByText('2026-11-30')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add 2026-12-01|Close period/ })).not.toBeInTheDocument()
