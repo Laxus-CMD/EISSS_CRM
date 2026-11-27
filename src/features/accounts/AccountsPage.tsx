@@ -1,0 +1,142 @@
+import { Plus, Search } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { Card } from '@/components/ui/Card'
+import { Pill, SampleBadge } from '@/components/ui/Chip'
+import { Input } from '@/components/ui/Field'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
+import { SegmentedTabs } from '@/components/ui/Tabs'
+import { navigate, routeHref, type Route } from '@/lib/route'
+import { useLoad } from '@/lib/useLoad'
+import { useCaps } from '@/store/useAuthStore'
+import { useUiStore } from '@/store/useUiStore'
+import { AccountDialog } from './AccountDialog'
+import { accountsApi, kindLabel } from './api'
+import AccountPage from './AccountPage'
+
+type Filter = 'all' | 'customer' | 'supplier' | 'archived'
+
+const SCOPE_LABEL = { own: 'Accounts you own', team: 'Accounts owned by you and your team', all: 'All accounts', none: '' } as const
+
+function AccountList() {
+  const caps = useCaps()
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [offset, setOffset] = useState(0)
+  const [adding, setAdding] = useState(false)
+  const showToast = useUiStore((s) => s.showToast)
+  const list = useLoad(
+    () => accountsApi.list({ q, kind: filter === 'customer' || filter === 'supplier' ? filter : undefined, archived: filter === 'archived', offset }),
+    `accounts:${q}:${filter}:${offset}`,
+  )
+  const canAdd = caps?.accountsWrite !== 'none'
+
+  return (
+    <>
+      <PageHeader
+        title="Accounts"
+        subtitle={caps ? SCOPE_LABEL[caps.accountsRead] : undefined}
+        actions={
+          canAdd ? (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Add account
+            </Button>
+          ) : null
+        }
+      />
+      <Card>
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+            <Input
+              aria-label="Filter accounts by name or email"
+              placeholder="Filter by name or email"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value)
+                setOffset(0)
+              }}
+              className="pl-9"
+            />
+          </div>
+          <SegmentedTabs
+            label="Show"
+            value={filter}
+            onChange={(f) => {
+              setFilter(f)
+              setOffset(0)
+            }}
+            options={[
+              { value: 'all', label: 'Open' },
+              { value: 'customer', label: 'Customers' },
+              { value: 'supplier', label: 'Suppliers' },
+              { value: 'archived', label: 'Archived' },
+            ]}
+          />
+        </div>
+        {list.state === 'loading' ? <Loading label="Loading accounts" /> : null}
+        {list.state === 'error' ? <ErrorState message={list.error} onRetry={list.reload} /> : null}
+        {list.state === 'ready' ? (
+          list.data.accounts.length === 0 ? (
+            <EmptyState title={q ? 'No accounts match' : filter === 'archived' ? 'No archived accounts' : 'No accounts yet'}>
+              {canAdd && !q && filter !== 'archived' ? 'Add the first one with Add account.' : null}
+            </EmptyState>
+          ) : (
+            <>
+              <p className="mb-2 text-xs text-muted num">
+                Showing {offset + 1} to {offset + list.data.accounts.length} of {list.data.total} accounts
+              </p>
+              <ul className="m-0 grid list-none gap-px p-0">
+                {list.data.accounts.map((a) => (
+                  <li key={a.id}>
+                    <a
+                      href={routeHref({ page: 'accounts', id: a.id })}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-fill"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{a.name}</span>
+                        <span className="block truncate text-xs text-muted">
+                          {kindLabel(a)} · Owner {a.owner.name}
+                          {a.owner.isActive ? '' : ' (no access)'}
+                        </span>
+                      </span>
+                      <span className="text-xs text-muted num">{a.contactCount === 1 ? '1 contact' : `${a.contactCount} contacts`}</span>
+                      {a.archivedAt ? <Pill tone="neutral">Archived</Pill> : null}
+                      {a.isSample ? <SampleBadge /> : null}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {list.data.total > 50 ? (
+                <div className="mt-3 flex justify-between">
+                  <Button size="sm" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - 50))}>
+                    Previous
+                  </Button>
+                  <Button size="sm" disabled={offset + 50 >= list.data.total} onClick={() => setOffset((o) => o + 50)}>
+                    Next
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )
+        ) : null}
+      </Card>
+      {adding ? (
+        <AccountDialog
+          onClose={() => setAdding(false)}
+          onSaved={(a) => {
+            setAdding(false)
+            showToast({ message: `Added ${a.name}.` })
+            navigate({ page: 'accounts', id: a.id })
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
+
+export default function AccountsPage({ route }: { route: Route }) {
+  return route.id ? <AccountPage id={route.id} /> : <AccountList />
+}

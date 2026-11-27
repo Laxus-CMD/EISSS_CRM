@@ -2,18 +2,23 @@ import { ROLE_INFO, ROLES, type Role } from '../../shared/access.ts'
 import { audit } from '../core/audit/audit.ts'
 import type { Db } from '../db.ts'
 import { hashPassword, type ScryptParams } from '../password.ts'
+import { SAMPLE_EXTRA_USERS } from './sample.ts'
 
 /**
  * One fake user per role, for local development only. They use the reserved `.test` domain, so
  * they can never be a real person's email. Their password comes from DEV_SEED_PASSWORD in
  * .env.server.local, never from code. Production refuses to seed (see config.ts and scripts/db.ts).
  */
-export const SEED_USERS: { email: string; name: string; roles: Role[] }[] = ROLES.map((role) => ({
-  email: `${role.replace('_', '.')}@eisss.test`,
-  name: `Sample ${ROLE_INFO[role].label}`,
-  // Everyone with a login is an employee too.
-  roles: role === 'employee' ? ['employee'] : ['employee', role],
-}))
+export const SEED_USERS: { email: string; name: string; roles: Role[] }[] = [
+  ...ROLES.map((role): { email: string; name: string; roles: Role[] } => ({
+    email: `${role.replace('_', '.')}@eisss.test`,
+    name: `Sample ${ROLE_INFO[role].label}`,
+    // Everyone with a login is an employee too.
+    roles: role === 'employee' ? ['employee'] : ['employee', role],
+  })),
+  // A rep in another team, and someone who left but still has a login, so the rules can be seen.
+  ...(SAMPLE_EXTRA_USERS as { email: string; name: string; roles: Role[] }[]),
+]
 
 /** Creates the seed users that are missing. Existing users, and any password you changed, stay as they are. */
 export async function seedUsers(db: Db, password: string, scrypt: ScryptParams, log: (msg: string) => void = () => {}) {

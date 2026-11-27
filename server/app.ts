@@ -3,7 +3,10 @@ import express from 'express'
 import helmet from 'helmet'
 import { authRoutes, DEFAULT_LIMITS, type AuthLimits } from './auth/routes.ts'
 import type { Config } from './config.ts'
+import { accountRoutes } from './core/accounts/routes.ts'
 import { auditRoutes } from './core/audit/routes.ts'
+import { contactRoutes } from './core/contacts/routes.ts'
+import { departmentRoutes, employeeRoutes } from './core/employees/routes.ts'
 import { userRoutes } from './core/users/routes.ts'
 import type { Db } from './db.ts'
 import { csrfGuard, errorHandler, HttpError, httpsOnly, loadSession, requireAuth } from './http.ts'
@@ -65,6 +68,10 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api', requireAuth)
   app.use('/api/admin/users', userRoutes(db, config))
   app.use('/api/admin/audit', auditRoutes(db))
+  app.use('/api/accounts', accountRoutes(db))
+  app.use('/api/contacts', contactRoutes(db))
+  app.use('/api/employees', employeeRoutes(db))
+  app.use('/api/departments', departmentRoutes(db))
   app.use('/api', () => {
     throw new HttpError(404, 'Not found.')
   })

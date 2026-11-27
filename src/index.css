@@ -238,8 +238,3 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
-
-/* Cards that change layout with their own width, not the window's. */
-.cq {
-  container-type: inline-size;
-}
