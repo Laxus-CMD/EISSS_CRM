@@ -1,4 +1,5 @@
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, Upload } from 'lucide-react'
+import { ImportDialog } from '@/features/crm/ImportDialog'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -25,6 +26,7 @@ function AccountList() {
   const [filter, setFilter] = useState<Filter>('all')
   const [offset, setOffset] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
   const showToast = useUiStore((s) => s.showToast)
   const list = useLoad(
     () => accountsApi.list({ q, kind: filter === 'customer' || filter === 'supplier' ? filter : undefined, archived: filter === 'archived', offset }),
@@ -38,12 +40,20 @@ function AccountList() {
         title="Accounts"
         subtitle={caps ? SCOPE_LABEL[caps.accountsRead] : undefined}
         actions={
-          canAdd ? (
-            <Button variant="primary" onClick={() => setAdding(true)}>
-              <Plus className="size-4" aria-hidden="true" />
-              Add account
-            </Button>
-          ) : null
+          <>
+            {caps?.importScope && caps.importScope !== 'none' ? (
+              <Button onClick={() => setImporting(true)}>
+                <Upload className="size-4" aria-hidden="true" />
+                Import CSV
+              </Button>
+            ) : null}
+            {canAdd ? (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                <Plus className="size-4" aria-hidden="true" />
+                Add account
+              </Button>
+            ) : null}
+          </>
         }
       />
       <Card>
@@ -123,6 +133,7 @@ function AccountList() {
           )
         ) : null}
       </Card>
+      {importing ? <ImportDialog onClose={() => setImporting(false)} onImported={list.reload} /> : null}
       {adding ? (
         <AccountDialog
           onClose={() => setAdding(false)}

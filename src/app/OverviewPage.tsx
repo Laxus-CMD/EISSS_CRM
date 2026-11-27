@@ -1,4 +1,5 @@
-import { DUE_GROUPS } from '@shared/due'
+import { DUE_GROUPS, type DueGroup as DueGroupId } from '@shared/due'
+import { Total } from '@/components/ui/Money'
 import { AlertTriangle, CheckCircle2, CircleHelp, CloudOff, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button, IconButton } from '@/components/ui/Button'
@@ -23,13 +24,17 @@ interface OverviewData {
     contacts?: { open: number }
     employees?: { active: number; inactive: number; scope: 'self' | 'tree' | 'all' }
     users?: { active: number; off: number }
+    leads?: { open: number }
   }
   actions: ActionItem[]
+  followUps?: { counts: Record<DueGroupId, number>; total: number; items: { id: string; subject: string; dueOn: string; group: DueGroupId; on: { kind: 'lead' | 'account'; id: string; name: string } }[] }
+  pipeline?: { stageId: string; name: string; deals: number; totalMinor: number; withAmount: number }[]
+  won?: { deals: number; totalMinor: number; withAmount: number; since: string }
   accountsByOwner?: { ownerId: string; ownerName: string; ownerActive: boolean; count: number }[]
 }
 
-const itemHref = (i: ActionItem['items'][number]): string =>
-  routeHref((i.kind === 'account' ? { page: 'accounts', id: i.id } : { page: 'employees', id: i.id }) as Route)
+const itemHref = (i: { kind: 'employee' | 'account' | 'lead'; id: string }): string =>
+  routeHref((i.kind === 'account' ? { page: 'accounts', id: i.id } : i.kind === 'lead' ? { page: 'leads', id: i.id } : { page: 'employees', id: i.id }) as Route)
 
 const TONE: Record<Focus['kind'], string> = {
   'failed-save': 'border-bad/40 bg-bad/8',
@@ -104,17 +109,19 @@ function Actions({ actions }: { actions: ActionItem[] }) {
 }
 
 const DUE_SOURCES = [
-  { label: 'Follow-ups', phase: 2 },
   { label: 'Collections', phase: 3 },
   { label: 'Bills to pay', phase: 3 },
   { label: 'Approvals', phase: 5 },
 ]
 
-/** The due-work layout. Every source is a later phase, so it lists them instead of showing empty zeros. */
-function DueWork() {
+/**
+ * Due work. Follow-ups are real (yours, open, grouped by the shared rule). Later sources say when
+ * they arrive instead of showing empty zeros. People without sales rights get no follow-up row.
+ */
+function DueWork({ followUps }: { followUps?: OverviewData['followUps'] }) {
   return (
     <Card>
-      <CardHeader title="Due work" />
+      <CardHeader title="Due work" meta={followUps ? `${followUps.total} open follow-ups` : undefined} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[460px] text-left text-[13px]">
           <thead className="text-xs text-muted">
@@ -128,6 +135,16 @@ function DueWork() {
             </tr>
           </thead>
           <tbody>
+            {followUps ? (
+              <tr className="border-b border-line">
+                <td className="py-2 pr-3 font-medium">Your follow-ups</td>
+                {DUE_GROUPS.map((g) => (
+                  <td key={g.id} className={cn('py-2 pr-3 num', g.id === 'overdue' && followUps.counts.overdue ? 'font-semibold text-bad' : '')}>
+                    {followUps.counts[g.id]}
+                  </td>
+                ))}
+              </tr>
+            ) : null}
             {DUE_SOURCES.map((s) => (
               <tr key={s.label} className="border-b border-line last:border-0">
                 <td className="py-2 pr-3 font-medium">{s.label}</td>
@@ -139,6 +156,20 @@ function DueWork() {
           </tbody>
         </table>
       </div>
+      {followUps && followUps.items.length ? (
+        <ul className="m-0 mt-3 grid list-none gap-px border-t border-line p-0 pt-2">
+          {followUps.items.map((f) => (
+            <li key={f.id}>
+              <a href={itemHref(f.on)} className="flex flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] hover:bg-fill">
+                <Pill tone={f.group === 'overdue' ? 'bad' : f.group === 'today' ? 'warn' : 'neutral'}>{DUE_GROUPS.find((g) => g.id === f.group)!.label}</Pill>
+                <span className="min-w-0 flex-1 truncate">{f.subject}</span>
+                <span className="text-xs text-muted">{f.on.name} · {f.dueOn}</span>
+              </a>
+            </li>
+          ))}
+          {followUps.total > followUps.items.length ? <li className="px-2 py-1 text-xs text-muted num">and {followUps.total - followUps.items.length} more</li> : null}
+        </ul>
+      ) : null}
     </Card>
   )
 }
@@ -266,7 +297,7 @@ export default function OverviewPage() {
         <div className="flex flex-col gap-5">
           <div className="grid gap-5 lg:grid-cols-2">
             <Actions actions={ready.actions} />
-            <DueWork />
+            <DueWork followUps={ready.followUps} />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -295,8 +326,26 @@ export default function OverviewPage() {
           <div>
             <h2 className="mb-3 text-[15px] font-semibold">Sales and money</h2>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <NotBuiltState title="Pipeline" phase={2}>Open deals by stage.</NotBuiltState>
-              <NotBuiltState title="Won" phase={2}>Deals marked won. Not the same as invoiced.</NotBuiltState>
+              {ready.pipeline ? (
+                <a href={routeHref({ page: 'deals' })} className="block rounded-2xl border border-line bg-surface p-4 shadow-card hover:border-line-strong">
+                  <span className="block text-xs text-muted">Pipeline (open deals)</span>
+                  <span className="mt-1 block text-[13.5px]">
+                    <Total
+                      totalMinor={ready.pipeline.reduce((s, p) => s + p.totalMinor, 0)}
+                      deals={ready.pipeline.reduce((s, p) => s + p.deals, 0)}
+                      withAmount={ready.pipeline.reduce((s, p) => s + p.withAmount, 0)}
+                    />
+                  </span>
+                </a>
+              ) : null}
+              {ready.won ? (
+                <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+                  <span className="block text-xs text-muted">Won this month. Not the same as invoiced.</span>
+                  <span className="mt-1 block text-[13.5px]">
+                    <Total {...ready.won} />
+                  </span>
+                </div>
+              ) : null}
               <NotBuiltState title="Invoiced" phase={3}>Invoices issued. Not the same as collected.</NotBuiltState>
               <NotBuiltState title="Collected" phase={3}>Payments received.</NotBuiltState>
             </div>

@@ -41,6 +41,9 @@ describe('Customer 360', () => {
       'GET /auth/me': () => ({ json: meFor(['sales_rep']) }),
       'GET /accounts/:id': () => ({ json: { account: account() } }),
       'GET /contacts': () => ({ json: { contacts: [], total: 0 } }),
+      'GET /deals': () => ({ json: { deals: [], total: 0 } }),
+      'GET /activities': () => ({ json: { activities: [], total: 0 } }),
+      'GET /stages': () => ({ json: { stages: [] } }),
     })
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Bluefin Marine Supply' })).toBeInTheDocument()
@@ -55,6 +58,9 @@ describe('Customer 360', () => {
       'GET /auth/me': () => ({ json: meFor(['sales_rep']) }),
       'GET /accounts/:id': () => ({ json: { account: account() } }),
       'GET /contacts': () => ({ status: 500, json: { error: 'Something went wrong on our side.' } }),
+      'GET /deals': () => ({ json: { deals: [], total: 0 } }),
+      'GET /activities': () => ({ json: { activities: [], total: 0 } }),
+      'GET /stages': () => ({ json: { stages: [] } }),
     })
     render(<App />)
     const alert = await screen.findByText('Could not load')
@@ -67,6 +73,9 @@ describe('Customer 360', () => {
       'GET /auth/me': () => ({ json: meFor(['sales_rep']) }),
       'GET /accounts/:id': () => ({ json: { account: account() } }),
       'GET /contacts': () => ({ json: { contacts: [], total: 0 } }),
+      'GET /deals': () => ({ json: { deals: [], total: 0 } }),
+      'GET /activities': () => ({ json: { activities: [], total: 0 } }),
+      'GET /stages': () => ({ json: { stages: [] } }),
       'PATCH /accounts/:id': () => ({ status: 409, json: { error: 'Someone else changed this account.', current: account({ name: 'Bluefin Renamed', version: 3 }) } }),
     })
     render(<App />)
@@ -86,6 +95,9 @@ describe('Customer 360', () => {
       'GET /auth/me': () => ({ json: meFor(['sales_rep']) }),
       'GET /accounts/:id': () => ({ json: { account: current } }),
       'GET /contacts': () => ({ json: { contacts: [], total: 0 } }),
+      'GET /deals': () => ({ json: { deals: [], total: 0 } }),
+      'GET /activities': () => ({ json: { activities: [], total: 0 } }),
+      'GET /stages': () => ({ json: { stages: [] } }),
       'POST /accounts/:id/archive': () => ((current = account({ archivedAt: '2026-11-27T00:00:00.000Z', version: 3 })), { json: { account: current } }),
       'POST /accounts/:id/restore': () => ((current = account({ version: 4 })), { json: { account: current } }),
     })
@@ -102,6 +114,9 @@ describe('Customer 360', () => {
       'GET /auth/me': () => ({ json: meFor(['leadership']) }),
       'GET /accounts/:id': () => ({ json: { account: account({ canEdit: false, canReassign: false }) } }),
       'GET /contacts': () => ({ json: { contacts: [], total: 0 } }),
+      'GET /deals': () => ({ json: { deals: [], total: 0 } }),
+      'GET /activities': () => ({ json: { activities: [], total: 0 } }),
+      'GET /stages': () => ({ json: { stages: [] } }),
     })
     render(<App />)
     await screen.findByRole('heading', { name: 'Bluefin Marine Supply' })

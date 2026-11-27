@@ -36,8 +36,10 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
 | Route | Page |
 | --- | --- |
 | `#/overview` | Focus banner, action items, due work layout, counts, accounts by owner (chart and table) |
-| `#/accounts`, `#/accounts/<id>` | Account list, Customer 360 |
+| `#/leads`, `#/leads/<id>` | Lead list, lead detail with convert and activities |
+| `#/deals` | Pipeline board (drag, keyboard or Move to) and a table view |
+| `#/accounts`, `#/accounts/<id>` | Account list with CSV import, Customer 360 with deals and activities |
 | `#/employees`, `#/employees/<id>`, `#/employees/departments` | Employee records, departments (HR) |
-| `#/admin`, `#/admin/audit` | Users and roles, audit log |
+| `#/admin`, `#/admin/audit`, `#/admin/import`, `#/admin/stages` | Users and roles, audit log, CSV import, deal stages |
 
 Below the `lg` breakpoint the sidebar becomes a header with search and a bottom tab bar.

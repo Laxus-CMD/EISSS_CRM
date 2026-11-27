@@ -9,7 +9,7 @@ import { navigate } from '@/lib/route'
 export const SEARCH_INPUT_ID = 'global-search'
 
 interface Hit {
-  kind: 'account' | 'contact' | 'employee' | 'user'
+  kind: 'account' | 'contact' | 'lead' | 'deal' | 'employee' | 'user'
   id: string
   title: string
   subtitle: string
@@ -17,7 +17,7 @@ interface Hit {
   isSample?: boolean
 }
 
-const KIND_LABEL = { account: 'Account', contact: 'Contact', employee: 'Employee', user: 'User' } as const
+const KIND_LABEL = { account: 'Account', contact: 'Contact', lead: 'Lead', deal: 'Deal', employee: 'Employee', user: 'User' } as const
 
 type State = { q: string; status: 'idle' | 'loading' | 'ready' | 'error'; hits: Hit[]; error?: string }
 
@@ -80,7 +80,8 @@ export function SearchBox() {
     setOpen(false)
     setQuery('')
     if (hit.kind === 'account') navigate({ page: 'accounts', id: hit.id })
-    else if (hit.kind === 'contact') navigate({ page: 'accounts', id: hit.accountId! })
+    else if (hit.kind === 'contact' || hit.kind === 'deal') navigate({ page: 'accounts', id: hit.accountId! })
+    else if (hit.kind === 'lead') navigate({ page: 'leads', id: hit.id })
     else if (hit.kind === 'employee') navigate({ page: 'employees', id: hit.id })
     else navigate({ page: 'admin' })
   }
@@ -115,7 +116,7 @@ export function SearchBox() {
         aria-controls={listId}
         aria-activedescendant={showList && hits[index] ? `${listId}-${index}` : undefined}
         aria-autocomplete="list"
-        aria-label="Search accounts, contacts and people"
+        aria-label="Search leads, deals, accounts, contacts and people"
         autoComplete="off"
         placeholder="Search…"
         value={query}

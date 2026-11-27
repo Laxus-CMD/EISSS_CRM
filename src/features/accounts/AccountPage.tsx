@@ -13,6 +13,8 @@ import { useUiStore } from '@/store/useUiStore'
 import { AccountDialog } from './AccountDialog'
 import { accountsApi, contactsApi, kindLabel, type Account, type Contact } from './api'
 import { ContactDialog } from './ContactDialog'
+import { AccountDeals } from '@/features/crm/AccountDeals'
+import { ActivityPanel } from '@/features/crm/ActivityPanel'
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -210,10 +212,13 @@ export default function AccountPage({ id }: { id: string }) {
         <Contacts account={a} />
       </div>
 
-      <h2 className="mt-8 mb-3 text-[15px] font-semibold">Sales and money</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <NotBuiltState title="Deals" phase={2}>Open and won deals with this account.</NotBuiltState>
-        <NotBuiltState title="Activities and follow-ups" phase={2} />
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <AccountDeals accountId={a.id} canAdd={a.canEdit && !a.archivedAt} />
+        <ActivityPanel parent={{ accountId: a.id }} canAdd={a.canEdit && !a.archivedAt} />
+      </div>
+
+      <h2 className="mt-8 mb-3 text-[15px] font-semibold">Orders and money</h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <NotBuiltState title="Sales orders" phase={4} />
         <NotBuiltState title="Invoices" phase={3}>Invoiced amounts, with how many invoices they cover.</NotBuiltState>
         <NotBuiltState title="Payments received" phase={3} />

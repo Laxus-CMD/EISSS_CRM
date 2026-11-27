@@ -1,5 +1,5 @@
 import type { Capabilities } from '@shared/access'
-import { Briefcase, House, ShieldCheck, Users } from 'lucide-react'
+import { Briefcase, Columns3, House, ShieldCheck, Target, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
 import OverviewPage from '@/app/OverviewPage'
@@ -11,6 +11,8 @@ import AccountsPage from '@/features/accounts/AccountsPage'
 import AdminPage from '@/features/admin/AdminPage'
 import { AccountControls } from '@/features/auth/AccountControls'
 import LoginPage from '@/features/auth/LoginPage'
+import LeadsPage from '@/features/crm/LeadsPage'
+import PipelinePage from '@/features/crm/PipelinePage'
 import EmployeesPage from '@/features/employees/EmployeesPage'
 import { useRoute, type Page, type Route } from '@/lib/route'
 import { useAuthStore } from '@/store/useAuthStore'
@@ -24,6 +26,8 @@ interface PageDef extends MenuItem {
 
 const PAGE_DEFS: PageDef[] = [
   { page: 'overview', label: 'Overview', short: 'Overview', icon: House, allowed: () => true, render: () => <OverviewPage /> },
+  { page: 'leads', label: 'Leads', short: 'Leads', icon: Target, allowed: (c) => c.accountsRead !== 'none', render: (r) => <LeadsPage route={r} /> },
+  { page: 'deals', label: 'Pipeline', short: 'Deals', icon: Columns3, allowed: (c) => c.accountsRead !== 'none', render: () => <PipelinePage /> },
   { page: 'accounts', label: 'Accounts', short: 'Accounts', icon: Briefcase, allowed: (c) => c.accountsRead !== 'none', render: (r) => <AccountsPage route={r} /> },
   { page: 'employees', label: 'Employees', short: 'People', icon: Users, allowed: () => true, render: (r) => <EmployeesPage route={r} /> },
   { page: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, allowed: (c) => c.usersAdmin, render: (r) => <AdminPage route={r} /> },

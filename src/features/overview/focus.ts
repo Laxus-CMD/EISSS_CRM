@@ -40,7 +40,7 @@ export function focusFor(failed: FailedSave[], actions: ActionItem[] | null, loa
 /** What the all-clear adds, by role: what will appear here once it is built. */
 export function roleNote(roles: string[]): string {
   if (roles.includes('sales_rep') || roles.includes('sales_manager') || roles.includes('director')) {
-    return 'Follow-ups and deals will show here once CRM is built (Phase 2).'
+    return 'No overdue follow-ups. Set one from any lead, account or deal.'
   }
   if (roles.includes('finance_staff') || roles.includes('finance_approver')) return 'Bills, collections and approvals will show here from Phase 3.'
   if (roles.includes('operations')) return 'Orders, receiving and stock alerts will show here from Phase 4.'

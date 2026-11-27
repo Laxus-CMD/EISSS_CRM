@@ -2,7 +2,7 @@
 
 One web app on one database for CRM, accounting, operations and HR. Data lives here and is edited here. It is not an integration dashboard.
 
-> Status: **Phase 1 (foundation)**. Sign-in, roles, audit log, accounts, contacts, basic employee records, search, Overview and the Customer 360 layout. CRM, accounting, operations and HR modules come in later phases. Everything in this build uses fake data.
+> Status: **Phase 2 (CRM)** on top of the Phase 1 foundation. Leads with conversion, deals on a pipeline board with editable stages, activities and follow-ups, CSV import of accounts and contacts, and Customer 360 with deals and activities. Accounting, operations and HR modules come in later phases. Everything in this build uses fake data.
 
 ## Fresh clone
 
@@ -60,7 +60,7 @@ Never edit a migration that has run anywhere. Add a new one.
 npm run db:seed
 ```
 
-This creates one fake user per role (plus a second rep in another team and a leaver whose login is still on) at the reserved `.test` domain, all with the password from `DEV_SEED_PASSWORD`. It also adds sample departments, a reporting tree, accounts and contacts. Every sample row is marked `is_sample` and shows a **Sample** label in the app. It runs once and refuses to run in production.
+This creates one fake user per role (plus a second rep in another team and a leaver whose login is still on) at the reserved `.test` domain, all with the password from `DEV_SEED_PASSWORD`. It also adds sample departments, a reporting tree, accounts, contacts, leads, deals (some with no amount, one won, one lost) and follow-ups. Every sample row is marked `is_sample` and shows a **Sample** label in the app. It runs once and refuses to run in production.
 
 | Email | Roles |
 | --- | --- |

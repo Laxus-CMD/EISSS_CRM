@@ -12,7 +12,7 @@ import { audit } from '../core/audit/audit.ts'
 import { connectDb } from '../db.ts'
 import { migrate } from '../migrate.ts'
 import { hashPassword } from '../password.ts'
-import { seedSample } from '../seed/sample.ts'
+import { seedCrmSample, seedSample } from '../seed/sample.ts'
 import { SEED_USERS, seedUsers } from '../seed/users.ts'
 import { email as emailRule, password as passwordRule, personName } from '../validation.ts'
 
@@ -33,6 +33,7 @@ try {
     }
     await seedUsers(db, config.DEV_SEED_PASSWORD, scrypt, console.log)
     await seedSample(db, console.log)
+    await seedCrmSample(db, console.log)
     console.table(SEED_USERS.map(({ email, roles }) => ({ email, roles: roles.join(', ') })))
     console.log('Password for all of them: the DEV_SEED_PASSWORD in your .env.server.local')
   } else if (command === 'create-admin') {

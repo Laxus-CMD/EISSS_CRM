@@ -117,7 +117,7 @@ describe('Overview', () => {
     render(<App />)
     expect(await screen.findByText('Nothing needs your action right now')).toBeInTheDocument()
     expect(screen.getByText('Open accounts').parentElement).toHaveTextContent('3 customers, 0 suppliers')
-    for (const label of ['Pipeline', 'Won', 'Invoiced', 'Collected']) {
+    for (const label of ['Invoiced', 'Collected']) {
       expect(screen.getByText(label).closest('[data-state]')).toHaveAttribute('data-state', 'not-built')
     }
     await userEvent.click(screen.getByRole('tab', { name: 'Table' }))

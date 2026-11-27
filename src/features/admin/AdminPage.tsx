@@ -2,7 +2,9 @@ import { ROLE_INFO } from '@shared/access'
 import { Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Card } from '@/components/ui/Card'
+import { Card, CardHeader } from '@/components/ui/Card'
+import { ImportDialog } from '@/features/crm/ImportDialog'
+import { StagesDialog } from '@/features/crm/StagesDialog'
 import { Pill } from '@/components/ui/Chip'
 import { Input } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -171,23 +173,59 @@ function AuditTab() {
   )
 }
 
+type Tab = 'users' | 'audit' | 'import' | 'stages'
+const TABS: Tab[] = ['users', 'audit', 'import', 'stages']
+
+function ImportTab() {
+  const [open, setOpen] = useState(false)
+  return (
+    <Card>
+      <CardHeader title="Import accounts and contacts" />
+      <p className="mb-4 text-[13.5px] text-muted">
+        Admins import for any owner: each row names its owner in <code className="font-mono text-[12px]">owner_email</code>. You still cannot open the accounts afterwards
+        unless another role lets you.
+      </p>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        Choose a CSV file
+      </Button>
+      {open ? <ImportDialog onClose={() => setOpen(false)} onImported={() => {}} /> : null}
+    </Card>
+  )
+}
+
+function StagesTab() {
+  const [open, setOpen] = useState(false)
+  return (
+    <Card>
+      <CardHeader title="Deal stages" />
+      <p className="mb-4 text-[13.5px] text-muted">Rename, reorder, add and archive the stages every pipeline uses. Won and Lost always stay.</p>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        Manage stages
+      </Button>
+      {open ? <StagesDialog onClose={() => setOpen(false)} /> : null}
+    </Card>
+  )
+}
+
 export default function AdminPage({ route }: { route: Route }) {
-  const tab = route.tab === 'audit' ? 'audit' : 'users'
+  const tab: Tab = TABS.includes(route.tab as Tab) ? (route.tab as Tab) : 'users'
   return (
     <>
-      <PageHeader title="Admin" subtitle="Users, roles, access and the audit log. Business records are not shown here." />
+      <PageHeader title="Admin" subtitle="Users, roles, the audit log, imports and deal stages. Business records are not shown here." />
       <div className="mb-5">
         <SegmentedTabs
           label="Admin sections"
           value={tab}
-          onChange={(t) => navigate({ page: 'admin', ...(t === 'audit' ? { tab: 'audit' } : {}) })}
+          onChange={(t) => navigate({ page: 'admin', ...(t === 'users' ? {} : { tab: t }) })}
           options={[
             { value: 'users', label: 'Users' },
             { value: 'audit', label: 'Audit log' },
+            { value: 'import', label: 'Import' },
+            { value: 'stages', label: 'Deal stages' },
           ]}
         />
       </div>
-      {tab === 'users' ? <UsersTab /> : <AuditTab />}
+      {tab === 'users' ? <UsersTab /> : tab === 'audit' ? <AuditTab /> : tab === 'import' ? <ImportTab /> : <StagesTab />}
     </>
   )
 }
