@@ -13,6 +13,8 @@ Notable changes to EISSS CRM. Newest first.
 - Ledger reports shown as tables with exact BigInt totals. Aging waits for posted documents. (226982c)
 - Posting mappings screen. Each legal entity has dated mappings that name the accounts each document kind posts to. Finance approvers edit them. (c815c5f)
 - Tax rates have a rounding setting, per line or per document, with no default. A rate without rounding cannot be used on a document. (c815c5f)
+- Documents tab in Accounting: invoices, receipts, bills, expenses and bill payments. Create, approve, post and void. A voided document keeps its number and shows as Voided. Lists are paged with kind, status and account filters. (6885fe6)
+- Void reverses a posted document's journal on a date in an open period. A settled invoice or bill cannot be voided until its receipts or payments are. Document journals can no longer be reversed from the Journals tab. (6885fe6)
 
 ### Changed
 
