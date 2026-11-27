@@ -10,9 +10,9 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLElement>) {
 export function CardHeader({ title, meta, actions }: { title: string; meta?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-      <h2 className="text-[13.5px] font-semibold tracking-[-0.005em]">{title}</h2>
+      <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
       <div className="flex items-center gap-2">
-        {meta ? <span className="text-xs text-muted tabular-nums">{meta}</span> : null}
+        {meta ? <span className="text-xs text-faint tabular-nums">{meta}</span> : null}
         {actions}
       </div>
     </div>

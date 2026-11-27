@@ -1,4 +1,6 @@
+import { shortDate } from '@shared/dates'
 import { DUE_GROUPS, type DueGroup } from '@shared/due'
+import { formatPeso } from '@shared/money'
 import { RotateCw, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button, IconButton } from '@/components/ui/Button'
@@ -44,8 +46,8 @@ function Kpi({ label, value, note, href }: { label: string; value: number; note:
   const body = (
     <>
       <span className="block text-[12.5px] text-muted">{label}</span>
-      <span className="mt-2 block text-[26px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{value.toLocaleString()}</span>
-      <span className="mt-2 block text-xs text-muted">{note}</span>
+      <span className="mt-2.5 block text-[30px] leading-none font-semibold tracking-[-0.025em] tabular-nums">{value.toLocaleString()}</span>
+      <span className="mt-2.5 block text-xs text-faint">{note}</span>
     </>
   )
   const cls = 'block rounded-xl border border-line bg-surface p-4 sm:p-5'
@@ -78,7 +80,7 @@ function NeedsAction({ data, error }: { data: OverviewData | null; error: string
   const actions = data ? [...data.actions].sort((a, b) => Number(b.urgent) - Number(a.urgent)) : []
 
   return (
-    <Card aria-label="Focus" data-focus={focus.kind} className="flex h-full flex-col">
+    <Card aria-label="Focus" data-focus={focus.kind}>
       <CardHeader
         title="Needs action"
         meta={
@@ -128,74 +130,77 @@ function NeedsAction({ data, error }: { data: OverviewData | null; error: string
 }
 
 const GROUP_TONE = { overdue: 'bad', today: 'warn', 'this-week': 'neutral', later: 'neutral' } as const
+const STRIP_DOT = { overdue: 'bg-bad', today: 'bg-warn', 'this-week': 'bg-faint', later: 'bg-faint' } as const
 
-/** Due work, table-led. Follow-ups are live; later sources are named once in a muted note. */
-function DueWork({ followUps }: { followUps?: OverviewData['followUps'] }) {
+/**
+ * Due work. A one-line count strip, then the follow-ups table gets the space. Later sources are
+ * named once in a muted note.
+ */
+function DueWork({ followUps, today }: { followUps?: OverviewData['followUps']; today: string }) {
   return (
-    <Card className="flex h-full flex-col">
+    <Card>
       <CardHeader title="Due work" meta={followUps ? `${followUps.total} open follow-ups` : undefined} />
       {followUps ? (
-        <div className="overflow-x-auto">
-          <table className="dt min-w-[420px]">
-            <thead>
-              <tr>
-                <th scope="col">Source</th>
-                {DUE_GROUPS.map((g) => (
-                  <th key={g.id} scope="col" className="r">
-                    {g.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="font-medium">Your follow-ups</td>
-                {DUE_GROUPS.map((g) => (
-                  <td key={g.id} className={cn('r tabular-nums', g.id === 'overdue' && followUps.counts.overdue ? 'font-semibold text-bad' : '')}>
-                    {followUps.counts[g.id]}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <>
+          <p className="mb-4 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px]" aria-label="Your follow-ups by due date">
+            {DUE_GROUPS.map((g, i) => {
+              const n = followUps.counts[g.id]
+              return (
+                <span key={g.id} className="inline-flex items-center gap-1.5">
+                  {i > 0 ? (
+                    <span className="text-faint" aria-hidden="true">
+                      ·
+                    </span>
+                  ) : null}
+                  <i aria-hidden="true" className={cn('size-1.5 rounded-full', n ? STRIP_DOT[g.id] : 'bg-line-strong')} />
+                  <span className={cn('tabular-nums', g.id === 'overdue' && n ? 'font-semibold text-bad' : n ? 'font-medium text-ink' : 'text-muted')}>{n}</span>
+                  <span className={n ? 'text-ink' : 'text-muted'}>{g.label.toLowerCase()}</span>
+                </span>
+              )
+            })}
+          </p>
+          {followUps.items.length ? (
+            <div className="overflow-x-auto">
+              <table className="dt min-w-[460px]">
+                <thead>
+                  <tr>
+                    <th scope="col">Follow-up</th>
+                    <th scope="col">Contact / account</th>
+                    <th scope="col">Due</th>
+                    <th scope="col" className="r">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {followUps.items.map((f) => (
+                    <tr key={f.id}>
+                      <td className="max-w-[18rem] truncate font-medium">{f.subject}</td>
+                      <td className="max-w-[14rem] truncate">
+                        <a href={itemHref(f.on)} className="text-accent hover:underline">
+                          {f.on.name}
+                        </a>
+                      </td>
+                      <td className="whitespace-nowrap text-muted tabular-nums">{shortDate(f.dueOn, today)}</td>
+                      <td className="r">
+                        <Pill tone={GROUP_TONE[f.group]}>{DUE_GROUPS.find((g) => g.id === f.group)!.label}</Pill>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {followUps.total > followUps.items.length ? (
+                <p className="mt-2 text-xs text-faint tabular-nums">and {followUps.total - followUps.items.length} more</p>
+              ) : null}
+            </div>
+          ) : (
+            <EmptyState title="No open follow-ups">Set one from any lead, account or deal.</EmptyState>
+          )}
+        </>
       ) : (
         <p className="text-[13px] text-muted">Follow-ups belong to sales roles, so there is no due work for you yet.</p>
       )}
-      {followUps && followUps.items.length ? (
-        <div className="mt-4 overflow-x-auto">
-          <table className="dt min-w-[420px]">
-            <thead>
-              <tr>
-                <th scope="col">Follow-up</th>
-                <th scope="col">On</th>
-                <th scope="col">Due</th>
-                <th scope="col" className="r">
-                  Status
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {followUps.items.map((f) => (
-                <tr key={f.id}>
-                  <td className="max-w-[16rem] truncate">{f.subject}</td>
-                  <td className="max-w-[12rem] truncate">
-                    <a href={itemHref(f.on)} className="text-accent hover:underline">
-                      {f.on.name}
-                    </a>
-                  </td>
-                  <td className="text-muted tabular-nums">{f.dueOn}</td>
-                  <td className="r">
-                    <Pill tone={GROUP_TONE[f.group]}>{DUE_GROUPS.find((g) => g.id === f.group)!.label}</Pill>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {followUps.total > followUps.items.length ? <p className="mt-2 text-xs text-muted tabular-nums">and {followUps.total - followUps.items.length} more</p> : null}
-        </div>
-      ) : null}
-      <p className="mt-auto pt-4 text-xs text-faint">Collections and bills join this table with accounting (Phase 3). Approvals join with HR (Phase 5).</p>
+      <p className="pt-4 text-xs text-faint">Collections and bills join this list with accounting (Phase 3). Approvals join with HR (Phase 5).</p>
     </Card>
   )
 }
@@ -207,15 +212,22 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
     { deals: 0, totalMinor: 0, withAmount: 0 },
   )
   return (
-    <Card className="flex flex-col">
-      <CardHeader
-        title="Pipeline"
-        actions={
-          <a href={routeHref({ page: 'deals' })} className="text-xs text-accent hover:underline">
-            Open board
-          </a>
-        }
-      />
+    <Card>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div>
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em]">Pipeline</h2>
+          <p className="mt-1.5">
+            <span className="text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{all.withAmount ? formatPeso(all.totalMinor) : 'No amounts yet'}</span>
+            <span className="ml-2 text-xs text-faint">
+              across {all.withAmount === 1 ? '1 open deal' : `${all.withAmount} open deals`}
+              {all.deals > all.withAmount ? ` (${all.deals - all.withAmount} more with no amount)` : ''}
+            </span>
+          </p>
+        </div>
+        <a href={routeHref({ page: 'deals' })} className="text-xs text-accent hover:underline">
+          Open board
+        </a>
+      </div>
       <div className="overflow-x-auto">
         <table className="dt min-w-[360px]">
           <thead>
@@ -242,13 +254,7 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
           </tbody>
         </table>
       </div>
-      <dl className="m-0 mt-4 grid gap-3 border-t border-line pt-3 text-[13px] sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-muted">All open deals</dt>
-          <dd className="m-0">
-            <Total {...all} />
-          </dd>
-        </div>
+      <dl className="m-0 mt-4 grid gap-3 border-t border-line pt-3 text-[13px]">
         {won ? (
           <div>
             <dt className="text-xs text-muted">Won this month (not invoiced)</dt>
@@ -258,7 +264,7 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
           </div>
         ) : null}
       </dl>
-      <p className="mt-auto pt-4 text-xs text-faint">Invoiced and collected arrive with accounting (Phase 3).</p>
+      <p className="pt-3 text-xs text-faint">Invoiced and collected arrive with accounting (Phase 3).</p>
     </Card>
   )
 }
@@ -273,23 +279,32 @@ function AccountsByOwner({ rows, total }: { rows: NonNullable<OverviewData['acco
         title="Open accounts by owner"
         meta={`${total} accounts`}
         actions={
-          <SegmentedTabs
-            label="View"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'chart', label: 'Chart' },
-              { value: 'table', label: 'Table' },
-            ]}
-          />
+          rows.length > 1 ? (
+            <SegmentedTabs
+              label="View"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'chart', label: 'Chart' },
+                { value: 'table', label: 'Table' },
+              ]}
+            />
+          ) : null
         }
       />
       {rows.length === 0 ? (
         <EmptyState title="No open accounts in your scope" />
+      ) : rows.length === 1 ? (
+        // One owner: a sentence says it all. The chart earns its space when there is something to compare.
+        <p className="text-[13.5px]">
+          <span className="font-medium">{rows[0]!.ownerName}</span>
+          {rows[0]!.ownerActive ? null : <span className="text-warn"> (no access)</span>}
+          <span className="text-muted"> · {rows[0]!.count === 1 ? '1 account' : `${rows[0]!.count} accounts`}</span>
+        </p>
       ) : view === 'chart' ? (
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Open accounts by owner, as bars">
           {rows.map((r) => (
-            <li key={r.ownerId} className="grid grid-cols-1 gap-1 @[28rem]:grid-cols-[11rem_1fr] @[28rem]:items-center @[28rem]:gap-3">
+            <li key={r.ownerId} className="grid grid-cols-1 gap-1 @[22rem]:grid-cols-[9rem_1fr] @[22rem]:items-center @[22rem]:gap-3">
               <span className="truncate text-[13px]">
                 {r.ownerName}
                 {r.ownerActive ? '' : ' (no access)'}
@@ -340,6 +355,8 @@ export default function OverviewPage() {
   const data = useLoad(() => get<OverviewData>('/overview'), 'overview')
   const ready = data.state === 'ready' ? data.data : null
   const c = ready?.counts
+  // Today, for short dates: the day the numbers were counted, in this browser.
+  const today = ready ? new Date(ready.generatedAt).toLocaleDateString('en-CA') : ''
 
   return (
     <>
@@ -347,7 +364,7 @@ export default function OverviewPage() {
         title="Overview"
         actions={
           <>
-            {ready ? <span className="text-xs text-muted">Counted {new Date(ready.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span> : null}
+            {ready ? <span className="text-xs text-faint">Counted {new Date(ready.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span> : null}
             <Button size="sm" onClick={data.reload}>
               <RotateCw className="size-3.5" aria-hidden="true" />
               Refresh
@@ -387,26 +404,18 @@ export default function OverviewPage() {
           </div>
         ) : null}
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          {ready ? (
-            <div className="min-w-0 lg:col-span-2">
-              <DueWork followUps={ready.followUps} />
-            </div>
-          ) : null}
-          {/* Shown even when Overview fails, so it can say it could not check. */}
-          {data.state !== 'loading' ? (
-            <div className={cn('min-w-0', !ready && 'lg:col-span-3')}>
-              <NeedsAction data={ready} error={data.state === 'error' ? data.error : null} />
-            </div>
-          ) : null}
-        </div>
-
-        {ready && (ready.pipeline || ready.accountsByOwner) ? (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {ready.pipeline ? <Pipeline pipeline={ready.pipeline} won={ready.won} /> : null}
-            {ready.accountsByOwner && c?.accounts ? <AccountsByOwner rows={ready.accountsByOwner} total={c.accounts.open} /> : null}
+        {/* A wide work column and a compact supporting column. Panels end where their content ends. */}
+        <div className="grid items-start gap-4 lg:grid-cols-3">
+          <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+            {ready ? <DueWork followUps={ready.followUps} today={today} /> : null}
+            {ready?.pipeline ? <Pipeline pipeline={ready.pipeline} won={ready.won} /> : null}
           </div>
-        ) : null}
+          <div className={cn('flex min-w-0 flex-col gap-4', !ready && 'lg:col-span-3')}>
+            {/* Shown even when Overview fails, so it can say it could not check. */}
+            {data.state !== 'loading' ? <NeedsAction data={ready} error={data.state === 'error' ? data.error : null} /> : null}
+            {ready?.accountsByOwner && c?.accounts ? <AccountsByOwner rows={ready.accountsByOwner} total={c.accounts.open} /> : null}
+          </div>
+        </div>
       </div>
     </>
   )

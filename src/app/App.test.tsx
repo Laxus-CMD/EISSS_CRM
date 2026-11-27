@@ -121,10 +121,11 @@ describe('Overview', () => {
     expect(focus).toHaveTextContent('All clear')
     expect(screen.getByText('Open accounts').parentElement).toHaveTextContent('3 customers · 0 suppliers · 1 archived')
     // Later sources are one muted note, not a row of placeholders.
-    expect(screen.getByText(/Collections and bills join this table/)).toBeInTheDocument()
+    expect(screen.getByText(/Collections and bills join this list/)).toBeInTheDocument()
     expect(screen.queryByText(/Not built yet/)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
-    expect(screen.getByRole('cell', { name: 'Sample Sales Rep' })).toBeInTheDocument()
+    // One owner reads as a compact row, with no chart to toggle.
+    expect(screen.queryByRole('tab', { name: 'Table' })).not.toBeInTheDocument()
+    expect(screen.getByText('Sample Sales Rep').parentElement).toHaveTextContent('Sample Sales Rep · 3 accounts')
   })
 })
 

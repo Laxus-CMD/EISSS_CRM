@@ -21,8 +21,8 @@ const GROUPS: { id: MenuItem['group']; label: string }[] = [
 ]
 
 /**
- * Desktop: a compact, near-black sidebar (the .side scope keeps it dark in every theme).
- * Below lg: a dark header with search, and the menu becomes a dark bottom tab bar.
+ * Desktop: a compact sidebar one step darker than the canvas, following the theme (.side).
+ * Below lg: a header with search, and the menu becomes a bottom tab bar.
  * One tree on purpose, so search and links exist once in the page.
  */
 export function Sidebar({ page, menu, search, account }: { page: Page; menu: MenuItem[]; search?: ReactNode; account?: ReactNode }) {
@@ -64,7 +64,7 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
                           active ? 'max-lg:text-ink' : 'max-lg:text-faint',
                           // Sidebar list
                           'lg:h-8 lg:gap-2.5 lg:px-2.5 lg:text-[13px]',
-                          active ? 'lg:bg-fill-strong lg:font-medium lg:text-ink' : 'lg:text-muted lg:hover:bg-fill lg:hover:text-ink',
+                          active ? 'lg:bg-side-active lg:font-medium lg:text-ink' : 'lg:text-muted lg:hover:bg-side-hover lg:hover:text-ink',
                         )}
                       >
                         <Icon className="size-5 shrink-0 lg:size-4" />
