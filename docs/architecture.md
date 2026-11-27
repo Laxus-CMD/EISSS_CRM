@@ -41,7 +41,7 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
 | `#/deals` | Pipeline board (drag, keyboard or Move to) and a table view |
 | `#/accounts`, `#/accounts/<id>` | Account list with CSV import, Customer 360 with deals and activities |
 | `#/employees`, `#/employees/<id>`, `#/employees/departments` | Employee records, departments (HR) |
-| `#/accounting/<entity>/<tab>` | Periods, journals, documents (invoices, receipts, bills, expenses and bill payments, with approve, post and void), chart of accounts, tax rates, posting mappings and reports (each report as a table) |
+| `#/accounting/<entity>/<tab>` | Periods, journals, documents (invoices, receipts, bills, expenses and bill payments, with approve, post and void), chart of accounts, tax rates, posting mappings and reports (each report as a table, including receivables and payables aging) |
 | `#/admin`, `#/admin/audit`, `#/admin/import`, `#/admin/stages` | Users and roles, audit log, CSV import, deal stages |
 
 Below the `lg` breakpoint the sidebar becomes a header with search and a bottom tab bar.

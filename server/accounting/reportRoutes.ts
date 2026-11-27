@@ -4,7 +4,7 @@ import type { Db } from '../db.ts'
 import { actorOf, forbidden, HttpError, notFound, parse } from '../http.ts'
 import { isoDate, line, uuid, version } from '../validation.ts'
 import { createAccount, createMapping, createTaxRate, listAccounts, listMappings, listTaxRates, updateAccount, updateMapping, updateTaxRate } from './config.ts'
-import { agingReport, ledgerReport, type AgingSource } from './reports.ts'
+import { agingReport, ledgerReport, openItems } from './reports.ts'
 
 const canonicalId = uuid.transform((value) => value.toLowerCase())
 const account = z.strictObject({
@@ -44,7 +44,7 @@ const mappingUpdate = mappingChecks(mappingFields.extend({ version }))
 const kinds = z.enum(['general-ledger', 'trial-balance', 'balance-sheet', 'profit-and-loss', 'receivables-aging', 'payables-aging'])
 
 /** Reports, chart of accounts, tax rates and posting mappings. Mounted after accountingRoutes, which checks accountingRead. */
-export function reportRoutes(db: Db, agingSource?: AgingSource): Router {
+export function reportRoutes(db: Db): Router {
   const router = Router()
 
   async function entityOf(req: Request): Promise<string> {
@@ -67,9 +67,7 @@ export function reportRoutes(db: Db, agingSource?: AgingSource): Router {
     const { through, from } = parse(z.strictObject({ through: isoDate, from: isoDate.optional() }), req.query)
     if (from && (from > through || !['general-ledger', 'profit-and-loss'].includes(kind))) throw new HttpError(400, 'Invalid start date for this report.')
     if (kind === 'receivables-aging' || kind === 'payables-aging') {
-      // Aging needs posted documents and their settlements (build plan 3.4).
-      if (!agingSource) throw new HttpError(503, 'Aging reports arrive with posted documents.')
-      res.json(agingReport(await agingSource(entityId, kind, through), through))
+      res.json(agingReport(await openItems(db, actorOf(req), entityId, kind, through), through))
     } else res.json(await ledgerReport(db, entityId, kind, through, from))
   })
 

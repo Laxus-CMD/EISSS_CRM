@@ -175,11 +175,11 @@ describe('periods', () => {
 })
 
 describe('reports', () => {
-  it('serves ledger reports and says aging is not available yet', async () => {
+  it('serves ledger reports and an empty aging report', async () => {
     const tb = await staff.as.get(`${path}/reports/trial-balance?through=2026-12-31`)
     expect(tb.status).toBe(200)
     expect(tb.json.totals).toEqual({ debitMinor: '100', creditMinor: '100' })
-    expect((await staff.as.get(`${path}/reports/receivables-aging?through=2026-12-31`)).status).toBe(503)
+    expect((await staff.as.get(`${path}/reports/receivables-aging?through=2026-12-31`)).json).toMatchObject({ state: 'empty', totals: null })
     expect((await staff.as.get(`${path}/reports/unknown?through=2026-12-31`)).status).toBe(400)
   })
 })

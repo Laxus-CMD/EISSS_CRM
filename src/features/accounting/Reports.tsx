@@ -1,11 +1,12 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { SampleBadge } from '@/components/ui/Chip'
 import { Input, Label, Select } from '@/components/ui/Field'
 import { Money } from '@/components/ui/Money'
-import { EmptyState, ErrorState, Loading, NotBuiltState } from '@/components/ui/States'
+import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { get, qs } from '@/lib/api'
 import { useLoad } from '@/lib/useLoad'
+import { AgingReport } from './AgingReport'
 
 const REPORTS = [
   { value: 'trial-balance', label: 'Trial balance', ranged: false },
@@ -53,7 +54,9 @@ function balance(row: Row): string {
   return String(row.classification === 'asset' || row.classification === 'expense' ? net : -net)
 }
 
-export function Reports({ path, sample }: { path: string; sample: boolean }) {
+interface LedgerAccount { id: string; code: string; name: string }
+
+export function Reports({ path, sample, accounts }: { path: string; sample: boolean; accounts: LedgerAccount[] }) {
   const [kind, setKind] = useState<Kind>('trial-balance')
   const [from, setFrom] = useState('')
   const [through, setThrough] = useState('')
@@ -73,16 +76,12 @@ export function Reports({ path, sample }: { path: string; sample: boolean }) {
             <Input type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Label>
         ) : null}
-        {!aging ? (
-          <Label label="Through">
-            <Input type="date" className="w-44" value={through} onChange={(e) => setThrough(e.target.value)} />
-          </Label>
-        ) : null}
+        <Label label={aging ? 'As of (through)' : 'Through'}>
+          <Input type="date" className="w-44" value={through} onChange={(e) => setThrough(e.target.value)} />
+        </Label>
       </div>
-      {aging ? (
-        <NotBuiltState title={report.label} phase={3}>
-          Aging needs posted invoices, bills and their payments. It arrives with documents in build slice 3.4.
-        </NotBuiltState>
+      {through && aging ? (
+        <AgingReport kind={kind} url={`${path}/reports/${kind}${qs({ through })}`} path={path} accounts={accounts} />
       ) : through ? (
         <Results kind={kind} url={`${path}/reports/${kind}${qs({ through, from: report.ranged ? from : undefined })}`} />
       ) : (

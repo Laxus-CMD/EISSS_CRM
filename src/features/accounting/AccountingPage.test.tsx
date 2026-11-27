@@ -104,19 +104,15 @@ describe('Accounting tabs', () => {
     expect(within(dialog).getByText('Set both the tax account and the tax side, or neither.')).toBeInTheDocument()
   })
 
-  it('shows reports as tables with exact money and says aging is not built yet', async () => {
+  it('shows reports as tables with exact money', async () => {
     window.location.hash = `#/accounting/${ENTITY}/reports`
-    const { calls } = api(['leadership'])
+    api(['leadership'])
     render(<App />)
     const through = await screen.findByLabelText('Through')
     await userEvent.type(through, '2026-12-31')
     const table = await screen.findByRole('table', { name: 'Trial balance' })
     expect(within(table).getAllByText('₱90,071,992,547,409.93')).toHaveLength(2)
     expect(screen.getByText('Total debits')).toBeInTheDocument()
-
-    await userEvent.selectOptions(screen.getByLabelText('Report'), 'receivables-aging')
-    expect(document.querySelector('[data-state="not-built"]')).toHaveTextContent(/Receivables aging.*Not built yet/)
-    expect(calls.some((c) => c.path.includes('receivables-aging'))).toBe(false)
   })
 
   it('keeps leadership read only', async () => {

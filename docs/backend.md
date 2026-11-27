@@ -16,6 +16,7 @@ Express 5, Helmet and strict Zod schemas on PostgreSQL 15+ (PGlite for local wor
 
 - **Void:** `POST /api/accounting/entities/:id/documents/:docId/void` takes a request ID, the version, a void date and a reason. A posted document is reversed by an internal call to the ledger, and the public journal reversal refuses a document journal with 409. The document keeps its row and number. Migration 009 adds the void columns and the guard trigger allows only the void transition.
 - **Paging:** `GET /documents` takes `kind`, `status`, `account`, `limit` (1 to 500, default 200) and `offset` (up to 100000) and returns `{ documents, total }`, newest first. Rows leave out the items. `GET /documents/:id` returns the full document. One WHERE builder serves the list and its count.
+- **Aging:** `GET /reports/receivables-aging` and `payables-aging` take `through` and return `{ state, asOf, rows, documentCount, totals, grandTotalMinor, byAccount }`. Open amounts are bigint sums in SQL as of the date, with void dates and settlements handled as in decisions. Amounts are text.
 - **Status** is worked out in SQL: draft, awaiting_approval, approved, posted or voided.
 - **Locks:** document first, then the settlement query, then the journal. The number counter is never touched by a void.
 

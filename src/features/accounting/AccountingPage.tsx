@@ -87,7 +87,7 @@ function Ledger({ entity, tab }: { entity: Entity; tab: Tab }) {
   if (tab === 'chart') return <ChartConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
   if (tab === 'tax-rates') return <TaxRateConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
   if (tab === 'mappings') return <MappingConfig path={path} editable={Boolean(caps?.accountingConfig)} sample={entity.isSample} />
-  if (tab === 'reports') return <Reports path={path} sample={entity.isSample} />
+  if (tab === 'reports') return <Reports path={path} sample={entity.isSample} accounts={setup.data?.accounts ?? []} />
   if (setup.state === 'loading') return <Loading label="Loading periods and accounts" />
   if (setup.state === 'error') return <ErrorState message={setup.error} onRetry={setup.reload} />
   if (tab === 'journals') {

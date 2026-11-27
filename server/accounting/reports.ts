@@ -1,4 +1,6 @@
-﻿import type { Queryable } from '../db.ts'
+import { accountNames } from '../core/accounts/service.ts'
+import type { Queryable } from '../db.ts'
+import type { Actor } from '../sessions.ts'
 
 export type LedgerReport = 'general-ledger' | 'trial-balance' | 'profit-and-loss' | 'balance-sheet'
 type LedgerRow = { classification: string | null; debitMinor: string; creditMinor: string; lineCount: number }
@@ -34,16 +36,74 @@ export async function ledgerReport(db: Queryable, entity: string, kind: LedgerRe
 }
 
 export type AgingKind = 'receivables-aging' | 'payables-aging'
-export type OpenItem = { id: string; dueOn: string; outstandingMinor: string }
-export type AgingSource = (entity: string, kind: AgingKind, through: string) => Promise<OpenItem[]>
+/** What aging needs from one open document. */
+export interface AgingInput { id: string; dueOn: string; outstandingMinor: string; accountId: string; accountName: string | null }
+/** An open document as the query returns it. */
+export interface OpenItem extends AgingInput {
+  kind: 'invoice' | 'bill'; number: string; entryOn: string; totalMinor: string
+}
+type Bucket = 'current' | 'days1to30' | 'days31to60' | 'days61to90' | 'over90'
+const BUCKETS: Bucket[] = ['current', 'days1to30', 'days31to60', 'days61to90', 'over90']
 
-export function agingReport(items: OpenItem[], through: string) {
-  const totals = { current: 0n, days1to30: 0n, days31to60: 0n, days61to90: 0n, over90: 0n }
-  const rows = items.filter(item => BigInt(item.outstandingMinor) !== 0n).map(item => {
+/**
+ * Open invoices (receivables) or bills (payables) as of a date. A document counts when it was
+ * posted on or before the date and not voided by then. A void dated after the date does not
+ * change the report. Settlements (receipts for invoices, payments for bills) follow the same
+ * rule. Amounts are bigint in SQL and come back as text. Only documents still owing appear.
+ */
+export async function openItems(t: Queryable, actor: Actor, entityId: string, kind: AgingKind, through: string): Promise<OpenItem[]> {
+  const [docKind, settleKind] = kind === 'receivables-aging' ? ['invoice', 'receipt'] : ['bill', 'payment']
+  const { rows } = await t.query<Omit<OpenItem, 'accountName'>>(
+    `WITH live AS (
+       SELECT d.id, d.kind, d.account_id, d.entry_on, d.due_on, d.number, d.total_minor, d.payload->>'appliesTo' AS applies_to
+         FROM accounting_documents d
+         LEFT JOIN journal_entries v ON (v.entity_id, v.id) = (d.entity_id, d.void_journal_id)
+        WHERE d.entity_id = $1 AND d.journal_id IS NOT NULL AND d.entry_on <= $2::date
+          AND (d.voided_at IS NULL OR v.entry_on > $2::date)
+     ), settled AS (
+       SELECT applies_to, sum(total_minor) AS amount FROM live WHERE kind = $4 AND applies_to IS NOT NULL GROUP BY applies_to
+     )
+     SELECT * FROM (
+       SELECT i.id, i.kind, i.number::text AS number, i.account_id AS "accountId",
+              to_char(i.entry_on, 'YYYY-MM-DD') AS "entryOn", to_char(coalesce(i.due_on, i.entry_on), 'YYYY-MM-DD') AS "dueOn",
+              i.total_minor::text AS "totalMinor",
+              (i.total_minor - coalesce(s.amount, 0))::text AS "outstandingMinor"
+         FROM live i LEFT JOIN settled s ON s.applies_to = i.id::text
+        WHERE i.kind = $3
+     ) open_items WHERE "outstandingMinor"::numeric > 0
+     ORDER BY "dueOn", "entryOn", number::bigint, id`,
+    [entityId, through, docKind, settleKind])
+  const names = await accountNames(t, actor, rows.map((r) => r.accountId))
+  return rows.map((r) => ({ ...r, accountName: names.get(r.accountId) ?? null }))
+}
+
+/** A fixed order that does not depend on the server's locale. */
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Buckets by days past due on date strings only, so no time zone can move a document. */
+export function agingReport<T extends AgingInput>(items: T[], through: string) {
+  const totals: Record<Bucket, bigint> = { current: 0n, days1to30: 0n, days31to60: 0n, days61to90: 0n, over90: 0n }
+  const groups = new Map<string, { accountId: string; accountName: string | null; documentCount: number; totals: Record<Bucket, bigint>; total: bigint }>()
+  let grand = 0n
+  const rows = items.filter((item) => BigInt(item.outstandingMinor) > 0n).map((item) => {
     const days = (Date.parse(through) - Date.parse(item.dueOn)) / 86400000
-    const bucket = days <= 0 ? 'current' : days <= 30 ? 'days1to30' : days <= 60 ? 'days31to60' : days <= 90 ? 'days61to90' : 'over90'
-    totals[bucket] += BigInt(item.outstandingMinor)
+    const bucket: Bucket = days <= 0 ? 'current' : days <= 30 ? 'days1to30' : days <= 60 ? 'days31to60' : days <= 90 ? 'days61to90' : 'over90'
+    const amount = BigInt(item.outstandingMinor)
+    totals[bucket] += amount
+    grand += amount
+    const g = groups.get(item.accountId) ?? { accountId: item.accountId, accountName: item.accountName, documentCount: 0, totals: { current: 0n, days1to30: 0n, days31to60: 0n, days61to90: 0n, over90: 0n }, total: 0n }
+    g.documentCount++
+    g.totals[bucket] += amount
+    g.total += amount
+    groups.set(item.accountId, g)
     return { ...item, bucket }
   })
-  return { state: rows.length ? 'ready' : 'empty', rows, documentCount: rows.length, totals: rows.length ? Object.fromEntries(Object.entries(totals).map(([k,v]) => [k,String(v)])) : null }
+  const text = (b: Record<Bucket, bigint>) => Object.fromEntries(BUCKETS.map((k) => [k, String(b[k])]))
+  const byAccount = [...groups.values()]
+    .sort((a, b) => (a.accountName === null ? 1 : 0) - (b.accountName === null ? 1 : 0) || compare((a.accountName ?? '').toLowerCase(), (b.accountName ?? '').toLowerCase()) || compare(a.accountId, b.accountId))
+    .map((g) => ({ accountId: g.accountId, accountName: g.accountName, documentCount: g.documentCount, totals: text(g.totals), totalMinor: String(g.total) }))
+  return {
+    state: rows.length ? 'ready' : 'empty', asOf: through, rows, documentCount: rows.length,
+    totals: rows.length ? text(totals) : null, grandTotalMinor: rows.length ? String(grand) : null, byAccount,
+  }
 }

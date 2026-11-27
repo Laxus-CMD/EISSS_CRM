@@ -91,7 +91,6 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/import', importRoutes(db))
   app.use('/api/search', searchRoutes(db))
   app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db), documentsRouter(db, config))
-  // Aging reports answer 503 until posted documents feed them (build plan 3.4).
   app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {
     res.json({ timeZone: config.COMPANY_TIMEZONE })
