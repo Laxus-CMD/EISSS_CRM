@@ -1,0 +1,125 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { ApiError, get, post } from '@/lib/api'
+import { useAuthStore } from '@/store/useAuthStore'
+import { useSaveStore } from '@/store/useSaveStore'
+import { DemoShell } from './DemoShell'
+import { NOT_IN_DEMO, PERSONAS, READ_ONLY_MESSAGE, session } from './handler'
+import { installDemo } from './install'
+
+const missed: string[] = []
+const errors: string[] = []
+const onError = (e: ErrorEvent) => errors.push(e.message)
+
+beforeAll(() => {
+  installDemo()
+  const demoFetch = window.fetch
+  window.fetch = async (input, init) => {
+    const res = await demoFetch(input, init)
+    if (res.status === 404 && ((await res.clone().json()) as { error?: string }).error === NOT_IN_DEMO) missed.push(String(input))
+    return res
+  }
+})
+beforeEach(() => {
+  window.location.hash = ''
+  session.persona = 'all'
+  session.signedIn = true
+  missed.length = 0
+  errors.length = 0
+  useAuthStore.setState({ phase: 'checking', me: null, notice: null })
+  useSaveStore.getState().reset()
+  window.addEventListener('error', onError)
+})
+afterEach(() => window.removeEventListener('error', onError))
+
+async function walk(hash: string) {
+  window.location.hash = hash
+  render(<DemoShell />)
+  await screen.findByRole('navigation', { name: 'Main menu' })
+  await waitFor(() => {
+    for (const s of document.querySelectorAll('[role="status"]')) expect(s.textContent).not.toMatch(/…$/)
+  })
+  expect(screen.getByRole('region', { name: 'Demo notice' })).toHaveTextContent('Demo with synthetic data. Nothing is saved. Read only.')
+  expect(document.querySelector('[data-state="error"]'), `${hash} shows an error`).toBeNull()
+  expect(errors).toEqual([])
+  expect(missed).toEqual([])
+}
+
+describe('every page, for every role', () => {
+  const pages = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'admin']
+  for (const persona of PERSONAS) {
+    it.each(pages)(`${persona.label}: #/%s`, async (page) => {
+      session.persona = persona.id
+      await walk(`#/${page}`)
+    })
+  }
+})
+
+describe('every tab and detail screen', () => {
+  const ID = (kind: number, n: number) => `${kind.toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
+  const hashes = [
+    ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
+    '#/operations/items', '#/operations/quotes', '#/operations/suppliers',
+    '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
+    `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
+  ]
+  it.each(hashes)('%s', async (hash) => {
+    await walk(hash)
+  })
+})
+
+describe('the demo', () => {
+  it('refuses every write with a clear message, and shows it where a save fails', async () => {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const res = await fetch('/api/accounts', { method })
+      expect(res.status).toBe(403)
+      expect(((await res.json()) as { error: string }).error).toBe(READ_ONLY_MESSAGE)
+    }
+    await expect(post('/accounts', { name: 'x' })).rejects.toMatchObject({ status: 403, message: READ_ONLY_MESSAGE })
+    await expect(post('/accounts', {})).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('answers what it does not know with a 404', async () => {
+    await expect(get('/nothing-here')).rejects.toMatchObject({ status: 404, message: NOT_IN_DEMO })
+    missed.length = 0
+  })
+
+  it('lets people sign out and in again, and switch role from the notice', async () => {
+    await walk('#/overview')
+    const menu = screen.getByRole('navigation', { name: 'Main menu' })
+    expect(within(menu).getAllByText('Admin').length).toBeGreaterThan(0)
+    await userEvent.selectOptions(screen.getByLabelText('View as'), 'sales_rep')
+    await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Main menu' })).queryAllByText('Admin')).toHaveLength(0))
+    expect(within(screen.getByRole('navigation', { name: 'Main menu' })).queryAllByText('Accounting')).toHaveLength(0)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!)
+    expect(await screen.findByLabelText('Work email')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Demo notice' })).toBeInTheDocument()
+  })
+
+  it('ties receivables aging to each Customer 360 and to Overview', async () => {
+    const entities = (await get<{ entities: { id: string }[] }>('/accounting/entities')).entities
+    const byAccount = new Map<string, bigint>()
+    let grand = 0n
+    for (const e of entities) {
+      const aging = await get<{ state: string; grandTotalMinor: string; totals: Record<string, string>; byAccount: { accountId: string; totalMinor: string }[] }>(
+        `/accounting/entities/${e.id}/reports/receivables-aging?through=${(await get<{ asOf: string }>(`/receivables/accounts/${ID_A1}`)).asOf}`,
+      )
+      if (aging.state === 'empty') continue
+      expect(Object.values(aging.totals).reduce((s, v) => s + BigInt(v), 0n)).toBe(BigInt(aging.grandTotalMinor))
+      expect(aging.byAccount.reduce((s, g) => s + BigInt(g.totalMinor), 0n)).toBe(BigInt(aging.grandTotalMinor))
+      grand += BigInt(aging.grandTotalMinor)
+      for (const g of aging.byAccount) byAccount.set(g.accountId, (byAccount.get(g.accountId) ?? 0n) + BigInt(g.totalMinor))
+    }
+    for (const [accountId, owing] of byAccount) {
+      const money = await get<{ summary: { balanceMinor: string } }>(`/receivables/accounts/${accountId}`)
+      expect(BigInt(money.summary.balanceMinor)).toBe(owing)
+    }
+    const overview = await get<{ collections: { totalMinor: string } }>('/overview')
+    expect(BigInt(overview.collections.totalMinor)).toBe(grand)
+    expect(grand).toBeGreaterThan(0n)
+  })
+
+})
+
+const ID_A1 = '00000004-0000-4000-8000-000000000001'

@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { checkDemoBoundary } from './scripts/demo.ts'
 import { checkBundle } from './scripts/secrets.ts'
 
 /** Fails the build when something private would be published. */
@@ -28,10 +29,33 @@ function noSecrets(): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), noSecrets()],
+/** Fails the build when the demo leaks into the normal build, or is missing from the demo build. */
+function demoBoundary(demo: boolean): Plugin {
+  let dir = ''
+  return {
+    name: 'demo-boundary',
+    apply: 'build',
+    configResolved({ root, build }) {
+      dir = path.resolve(root, build.outDir)
+    },
+    closeBundle: {
+      order: 'post',
+      handler(error) {
+        if (error) return
+        const problems = checkDemoBoundary(dir, demo)
+        if (problems.length) throw new Error(`Build stopped:\n- ${problems.join('\n- ')}`)
+      },
+    },
+  }
+}
+
+// `npm run build:demo` runs this with --mode demo: a static site for GitHub Pages under /EISSS_CRM/.
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), noSecrets(), demoBoundary(mode === 'demo')],
+  base: mode === 'demo' ? '/EISSS_CRM/' : '/',
+  define: mode === 'demo' ? { 'import.meta.env.VITE_DEMO': JSON.stringify('true') } : {},
   // Source maps would publish the original code.
-  build: { sourcemap: false },
+  build: { sourcemap: false, outDir: mode === 'demo' ? 'dist-demo' : 'dist' },
   // `npm run dev:api` serves the API on 8787. Proxying keeps it same-origin, so the session cookie is first-party.
   server: {
     proxy: { '/api': { target: process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8787' } },
@@ -53,4 +77,4 @@ export default defineConfig({
     hookTimeout: 60_000,
     testTimeout: 30_000,
   },
-})
+}))

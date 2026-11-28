@@ -36,6 +36,10 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
 
 `useSaveStore.track(key, label, fn)` wraps every save. The sidebar shows **All changes saved**, **Saving…** or **Not saved** in words. A failure stays until the same record saves or the person dismisses it, and it leads the Overview focus banner.
 
+## Demo mode
+
+`npm run build:demo` (Vite mode `demo`, base `/EISSS_CRM/`, output `dist-demo`) loads `src/demo/` through a dynamic import behind `import.meta.env.VITE_DEMO`. It replaces `fetch` for `/api` with a handler that answers GET from synthetic data, applies `shared/access.ts` and refuses every write with 403. `scripts/demo.ts` fails either build when demo text is in the normal bundle or missing from the demo one. `.github/workflows/pages.yml` deploys it.
+
 ## Screens
 
 | Route | Page |

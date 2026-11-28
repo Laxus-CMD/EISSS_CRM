@@ -19,6 +19,19 @@ One web app on one database for CRM, accounting, operations and HR. Data lives h
 - **People:** employees, departments, a reporting tree, users, roles and an append-only audit log.
 - Accounting amounts are PHP in whole centavos. The server works out tax and journals. The client never sends them.
 
+## Live demo
+
+A read-only demo build runs without a server on GitHub Pages, at `https://<user>.github.io/EISSS_CRM/` once Pages is switched on for the repository (Settings, Pages, source GitHub Actions). The browser answers the API itself from invented data, so nothing is stored or sent anywhere. Every write is refused with a note, and a bar at the top says so. The bar also switches role, to show what each role may see.
+
+To build and preview it locally:
+
+```bash
+npm run build:demo
+npx vite preview --mode demo
+```
+
+The site is written to `dist-demo`. The normal `npm run build` never contains the demo code.
+
 ## Roles
 
 Ten roles. A person can hold several and gets the widest right of any. The full matrix is in [docs/permissions.md](docs/permissions.md).
