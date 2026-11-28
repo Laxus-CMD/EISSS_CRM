@@ -24,7 +24,7 @@ const money = (over: Record<string, unknown> = {}) => ({
   summary: { invoicedMinor: '100000', receivedMinor: '40000', balanceMinor: '60000', openCount: 1, overdueMinor: '60000', overdueCount: 1 },
   ...over,
 })
-const base = (roles: Parameters<typeof meFor>[0], extra: Record<string, () => { status?: number; json?: unknown }> = {}) =>
+const base = (roles: Parameters<typeof meFor>[0], extra: Record<string, () => { status?: number; json?: unknown } | Promise<{ status?: number; json?: unknown }>> = {}) =>
   fakeApi({
     'GET /auth/me': () => ({ json: meFor(roles) }),
     'GET /accounts/:id': () => ({ json: { account } }),
