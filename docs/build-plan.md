@@ -17,6 +17,8 @@ Rules that hold for every slice:
 
 ## Phase 3: Accounting
 
+Status: slices 3.0 to 3.7 are done. The 3.7 docs are not committed yet. The build uses synthetic data only, and documents can only be created on the sample entity. The 20 PostgreSQL-only tests (listed in [postgres-checks.md](postgres-checks.md)) have not been run at all in the Phase 3 slices after 3.2, because this machine has no PostgreSQL. They typecheck and skip. The CI job has not run, because the repository has no remote. Real use is blocked by the open questions below.
+
 PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres://postgres@localhost:55432/postgres npm run test:pg`.
 
 - [x] 3.0 Review and commit Codex's work: the CRM fixes first, then the ledger, documents and reports.
@@ -26,7 +28,7 @@ PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres:/
 - [x] 3.4 Receivables and payables aging from posted documents and their settlements. Every report has a table view.
 - [x] 3.5 Customer 360 shows invoices, payments and balance. Sales reps see invoice status for their own accounts. Overview shows collections and bills due, grouped by due date.
 - [x] 3.6 Structured invoice export, labeled as not the official tax office format until confirmed. Exports are audited.
-- [ ] 3.7 Phase 3 docs: README, permissions, decisions and the accounting changelog. Record what PostgreSQL checks still need CI.
+- [x] 3.7 Phase 3 docs: README, permissions, decisions and the accounting changelog. Record what PostgreSQL checks still need CI (see [postgres-checks.md](postgres-checks.md)).
 
 ## Phase 4: Operations
 
@@ -77,4 +79,11 @@ The parallel run itself and the switch are the owner's job. They need real data.
 - Which date a void journal takes. The app asks for it, and it must be in an open period and not before the document date.
 - Whether a void needs a reason code from a list. The app takes free text of up to 500 characters.
 - The document number format or prefix. The app uses plain numbers per kind and keeps them after a void.
-- The ASA suggests that the aging reports in 3.4 exclude voided documents and their settlements.
+- The ASA suggests that the aging reports in 3.4 exclude voided documents and their settlements. The app now does this as of the report date (see decisions). Confirm it.
+- Whether sales reps may see invoice status of their own accounts (the app allows it) and whether operations may see money (it does not).
+- Whether Customer 360 and Overview money should include sample entities (the app does, with a Sample badge).
+- Which tax office invoice export format and numbering the company must use, and whether the audited JSON and CSV may be used meanwhile.
+- How the customer balance should treat invoices dated in the future (the app leaves them out until their date).
+- When documents may be created on real entities. The app refuses it until the owner enables it.
+- Whether the aging report needs a cap or summary mode for large entities (it returns every open item).
+- The first production backup, restore drill and hosting, which block real data (see backend.md).

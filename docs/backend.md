@@ -41,7 +41,7 @@ Express 5, Helmet and strict Zod schemas on PostgreSQL 15+ (PGlite for local wor
 
 One migration chain serves both. Tests use in-memory PGlite by default. `npm run test:pg` (and the CI `postgres` job) runs the same server tests on real PostgreSQL, one file at a time, after dropping the schema.
 
-What PGlite alone cannot prove, and what the Postgres run adds:
+What PGlite alone cannot prove, and what the Postgres run adds (the skipped tests are listed by file in [postgres-checks.md](postgres-checks.md)):
 
 | Behavior | PGlite | PostgreSQL run |
 | --- | --- | --- |

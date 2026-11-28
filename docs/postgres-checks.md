@@ -1,0 +1,53 @@
+# PostgreSQL checks
+
+Tests run on in-memory PGlite by default. PGlite is single-connection, so it cannot prove anything that depends on true parallelism, row locks or separate snapshots. These tests are skipped unless `TEST_DATABASE_URL` is set (`describe.runIf(onPostgres)`, with `onPostgres` defined in `server/test/harness.ts`). They run only in the PostgreSQL CI job or by hand with `npm run test:pg`. Passing `npm run check` does not prove them.
+
+## How to run
+
+- **CI:** the `postgres` job in `.github/workflows/ci.yml` ("Server tests on PostgreSQL 17"). It starts a `postgres:17` service container, sets `TEST_DATABASE_URL` and runs `npm run test:pg`.
+- **Locally:** start a throwaway server and run `TEST_DATABASE_URL=postgres://postgres@localhost:55432/postgres npm run test:pg`. The schema is dropped first. Use an empty database.
+- This repository has no remote, so the CI job has not run. The PG-only tests added with slices 3.3 and later have never run, because the build machine has no PostgreSQL. They typecheck and skip. Treat a full PostgreSQL run as still to do before anyone trusts the race and locking behavior.
+
+## Skipped tests
+
+20 tests in 8 files. Each block is named `on PostgreSQL` except the ledger one.
+
+### Accounting
+
+| File | Test | What it proves |
+| --- | --- | --- |
+| `server/accounting/ledger.test.ts` (`PostgreSQL transactions`) | rejects an overlapping period inserted from a stale repeatable-read snapshot | Period overlap protection fails a stale writer with a serialization error |
+| | serializes posting and period close on separate connections | Posting and closing a period on two connections are serialized |
+| `server/accounting/config.test.ts` | refuses a code change that raced a posting on another connection | An account's code cannot change when a posting lands at the same moment |
+| `server/accounting/documents.test.ts` | a rate added while a document holds the tax lock sees that document and is refused | A new tax rate cannot be backdated behind a document being created |
+| | a document created while a new rate holds the tax lock uses that rate | A document created at the same moment as a new rate uses it |
+| | a mapping added while a document holds the mapping lock sees that document and is refused | Same rule for posting mappings |
+| | a document created while a new mapping holds the mapping lock uses that mapping | Same rule for posting mappings, other direction |
+| | numbers two concurrent invoice posts N and N+1 | Two parallel posts get numbers N and N+1 |
+| `server/accounting/documents-void.test.ts` | a document created together with a new mapping on the same kind and date uses it or is refused, never misses it | The advisory lock per kind makes a race end one way or the other |
+| | a document created together with a new tax rate on the same code and date uses it or is refused, never misses it | The same for tax rates |
+| | a rate edit racing a document that uses the code never deadlocks | Lock order between config edits and documents has no deadlock |
+| | a receipt post waits for a void of its invoice and is then refused | Document, settlement and journal lock order holds |
+| | a void of an invoice waits for a receipt post and is then refused | The same, other direction |
+| | two concurrent voids: one wins, an identical retry replays and a different request gets 409 | A void happens once |
+| | numbers stay unique when posts and voids run together | A void never touches the number counter |
+
+### CRM and identity
+
+| File | Test | What it proves |
+| --- | --- | --- |
+| `server/core/accounts/accounts.test.ts` | lets only one of many parallel archive and edit requests win | Version check holds under parallel requests |
+| `server/core/crm.test.ts` | keeps an active deal out of an archived stage under parallel writes | A deal cannot land in a stage being archived |
+| | converts once under truly parallel requests | A lead converts once |
+| `server/core/employees/employees.test.ts` | never lets two opposite manager changes at once build a loop | The advisory lock on manager changes works under contention |
+| `server/core/users/users.test.ts` | lets only one of many truly parallel saves from the same version through | Version check holds for users |
+
+## Not covered by any test yet
+
+- Revoking UPDATE and DELETE on `audit_log` from the app role. It needs a separate app role, set up at deploy.
+- Migration from a populated Phase 2 database to the Phase 3 schema (migrations 005 to 010). The tests build the schema from empty.
+- Customer 360 reads that run several statements, each with its own snapshot. The shift of one row between statements is accepted in [decisions.md](decisions.md) and not tested under load.
+- Aging, Customer 360 and Overview query plans with many documents. Migration 010 adds an index, with no plan test.
+- Pooling, timeouts, TLS, collation and ILIKE on the production host. See [backend.md](backend.md).
+
+The first rows of the general PGlite and PostgreSQL comparison are in [backend.md](backend.md#postgresql-versus-pglite).

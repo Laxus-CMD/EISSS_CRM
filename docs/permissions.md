@@ -11,6 +11,29 @@ The source of truth is `shared/access.ts` (what each role allows) and `server/ac
 
 A role with no right to a resource gets **403**. A record outside your scope answers **404**, exactly like a missing record, so its existence never leaks.
 
+## Accounting capabilities
+
+Six flags in `shared/access.ts` cover money. Each is enforced on the server. A role without the flag gets 403.
+
+| Capability | Roles | What it allows | Routes |
+| --- | --- | --- | --- |
+| `accountingRead` | Finance staff, finance approver, leadership | Read entities, setup, periods, journals, documents, reports, chart, tax rates and posting mappings. Export invoices | `GET /api/accounting/...` |
+| `journalPost` | Finance staff | Post manual journals. Create and post documents. Void a draft or approved document | `POST /journals`, `POST /documents`, `/documents/:id/post`, `/documents/:id/void` |
+| `accountingClose` | Finance approver | Reverse journals, close a period, add the next period. Approve documents (not your own). Void a posted document | `/journals/:id/reverse`, `/periods`, `/periods/:id/close`, `/documents/:id/approve`, `/documents/:id/void` |
+| `accountingConfig` | Finance approver | Add and edit the chart of accounts, tax rates and posting mappings | `POST` and `PUT` on `/chart`, `/tax-rates`, `/posting-mappings` |
+| `receivablesRead` | Sales rep, sales manager, director, finance staff, finance approver, leadership | Invoices, payments received and balance on Customer 360. Collections on Overview. Rows follow `accountsRead` | `GET /api/receivables/accounts/:id`, Overview |
+| export | Same as `accountingRead` | Invoice export as JSON or CSV. There is no separate flag | `GET /documents/export`, `/documents/:id/export` |
+
+Notes:
+- A void of a draft or approved document needs `journalPost` or `accountingClose`. A void of a posted document needs `accountingClose`.
+- Documents are created and posted on synthetic sample entities only. Other entities answer 404 on create.
+- Invoices and expenses need no approval. Bills, receipts and bill payments do, by someone other than the creator.
+- The approver cannot post. Finance staff cannot approve, close or change settings. The two roles together can do both, but never approve their own document.
+
+## Sales visibility
+
+A sales rep reads no accounting screen and no accounting API. They see invoices, payments received and balance for their own accounts on Customer 360, and collections for their own accounts on Overview. A sales manager sees the same for the team. The director sees every account. They never see bills, journals or reports.
+
 ## Matrix
 
 | Resource and action | Employee | Sales rep | Sales manager | Director | Finance staff | Finance approver | Operations | HR | Leadership | Admin |
@@ -40,12 +63,12 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 | Departments create, rename, archive | no | no | no | no | no | no | no | yes | no | no |
 | Users, roles, access, password reset | no | no | no | no | no | no | no | no | no | yes, never their own |
 | Audit log read | no | no | no | no | no | no | no | no | no | yes |
-| Accounting periods, journals, chart of accounts, tax rates, posting mappings and reports read | no | no | no | no | yes | yes | no | no | yes | no |
+| Accounting periods, journals, chart of accounts, tax rates, posting mappings and reports (including aging) read | no | no | no | no | yes | yes | no | no | yes | no |
 | Post manual journals | no | no | no | no | yes | no | no | no | no | no |
 | Reverse journals, close a period, add the next period | no | no | no | no | no | yes | no | no | no | no |
 | Documents list and detail | no | no | no | no | yes | yes | no | no | yes | no |
 | Export a posted invoice (JSON or CSV, audited) | no | no | no | no | yes | yes | no | no | yes | no |
-| Create and post documents (sample entities) | no | no | no | no | yes | no | no | no | no | no |
+| Create and post documents (sample entities only) | no | no | no | no | yes | no | no | no | no | no |
 | Approve bills, receipts and bill payments (not your own) | no | no | no | no | no | yes | no | no | no | no |
 | Void a draft or approved document that was never posted | no | no | no | no | yes | yes | no | no | no | no |
 | Void a posted document (reverses its journal) | no | no | no | no | no | yes | no | no | no | no |
@@ -58,7 +81,7 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 
 - **Receivables** (`receivablesRead`) has no scope of its own. Its rows follow `accountsRead`: a rep sees invoices of own accounts, a manager of the team, the others of every account. Out-of-scope accounts answer 404. Operations, HR, admin and employees have no right and get 403 (and no panel). Bills are not account data and need `accountingRead`.
 
-- **Roles combine** by taking the widest right any of them gives. Separation-of-duty rules (creator cannot approve) will apply on top from Phase 3, whatever the mix.
+- **Roles combine** by taking the widest right any of them gives. Separation-of-duty rules apply on top, whatever the mix: nobody approves a document they created.
 - **Moving a contact or deal** needs edit rights on both accounts. Neither can be added to archived accounts.
 - **Converting a lead** needs edit rights on the lead. The new account goes to the lead's owner. Adding to an existing account needs edit rights on that account.
 - **Assigning a follow-up** is only allowed to someone who can see its lead or account.
