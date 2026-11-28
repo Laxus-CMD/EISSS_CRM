@@ -11,6 +11,7 @@ import { useLoad } from '@/lib/useLoad'
 import { useSaveStore } from '@/store/useSaveStore'
 import { useUiStore } from '@/store/useUiStore'
 import { AccountDialog } from './AccountDialog'
+import { AccountMoney } from './AccountMoney'
 import { accountsApi, contactsApi, kindLabel, type Account, type Contact } from './api'
 import { ContactDialog } from './ContactDialog'
 import { AccountDeals } from '@/features/crm/AccountDeals'
@@ -113,8 +114,9 @@ function Contacts({ account }: { account: Account }) {
 }
 
 /**
- * Customer 360: one page for everything about an account. Phase 1 has the account and its
- * contacts. The rest are placeholders that say when they arrive, never a made-up number.
+ * Customer 360: one page for everything about an account. Invoices and payments show for people
+ * who may read receivables. Sales orders are a placeholder that says when they arrive, never a
+ * made-up number.
  */
 export default function AccountPage({ id }: { id: string }) {
   const res = useLoad(() => accountsApi.get(id), `account:${id}`)
@@ -218,11 +220,9 @@ export default function AccountPage({ id }: { id: string }) {
       </div>
 
       <h2 className="mt-8 mb-3 text-[15px] font-semibold">Orders and money</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3">
+        <AccountMoney key={a.id} accountId={a.id} />
         <NotBuiltState title="Sales orders" phase={4} />
-        <NotBuiltState title="Invoices" phase={3}>Invoiced amounts, with how many invoices they cover.</NotBuiltState>
-        <NotBuiltState title="Payments received" phase={3} />
-        <NotBuiltState title="Balance" phase={3}>No balance is shown until invoices and payments exist.</NotBuiltState>
       </div>
 
       {editing ? (

@@ -28,7 +28,10 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 | Deal stages read | yes | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | Deal stages add, rename, reorder, archive | no | no | yes | yes | no | no | no | no | no | yes |
 | CSV import of accounts and contacts | no | no | team | no | no | no | no | no | no | all owners |
-| Customer 360 | same as account detail. Deals Phase 2, invoices and payments Phase 3, orders Phase 4 | | | | | | | | | |
+| Customer 360 | same as account detail. Deals Phase 2, orders Phase 4 | | | | | | | | | |
+| Customer 360 invoices, payments received and balance (`receivablesRead`) | 403 | own | team | all | all | all | 403 | 403 | all | 403 |
+| Overview collections (unpaid invoices by due date) | no | own accounts | team | all | all | all | no | no | all | no |
+| Overview bills due | no | no | no | no | yes | yes | no | no | yes | no |
 | Employees list, detail, search | self | self | self | self | self | self | self | all | all | all |
 | Employees create, edit, set inactive | no | no | no | no | no | no | no | yes | no | no |
 | Employees set manager | no | no | no | no | no | no | no | yes | no | yes |
@@ -51,6 +54,8 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.
 
 ## Rules
+
+- **Receivables** (`receivablesRead`) has no scope of its own. Its rows follow `accountsRead`: a rep sees invoices of own accounts, a manager of the team, the others of every account. Out-of-scope accounts answer 404. Operations, HR, admin and employees have no right and get 403 (and no panel). Bills are not account data and need `accountingRead`.
 
 - **Roles combine** by taking the widest right any of them gives. Separation-of-duty rules (creator cannot approve) will apply on top from Phase 3, whatever the mix.
 - **Moving a contact or deal** needs edit rights on both accounts. Neither can be added to archived accounts.

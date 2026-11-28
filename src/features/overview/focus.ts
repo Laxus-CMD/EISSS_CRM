@@ -1,11 +1,12 @@
 import type { FailedSave } from '@/store/useSaveStore'
 
 export interface ActionItem {
-  id: string
+  id: 'overdue-follow-ups' | 'overdue-collections' | 'overdue-bills' | 'inactive-login' | 'ownerless-accounts' | 'no-department'
   urgent: boolean
   title: string
   detail: string
   count: number
+  more?: number
   items: { kind: 'employee' | 'account'; id: string; label: string }[]
 }
 
@@ -42,7 +43,7 @@ export function roleNote(roles: string[]): string {
   if (roles.includes('sales_rep') || roles.includes('sales_manager') || roles.includes('director')) {
     return 'No overdue follow-ups. Set one from any lead, account or deal.'
   }
-  if (roles.includes('finance_staff') || roles.includes('finance_approver')) return 'Bills, collections and approvals will show here from Phase 3.'
+  if (roles.includes('finance_staff') || roles.includes('finance_approver')) return 'No overdue collections or bills. Approvals will show here from Phase 3.'
   if (roles.includes('operations')) return 'Orders, receiving and stock alerts will show here from Phase 4.'
   if (roles.includes('hr')) return 'Leave requests will show here from Phase 5.'
   return 'Your own leave requests will show here from Phase 5.'

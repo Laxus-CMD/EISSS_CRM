@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { todayIn } from '../../shared/dates.ts'
 import type { Config } from '../config.ts'
 import type { Db } from '../db.ts'
 import { actorOf, forbidden, parse } from '../http.ts'
@@ -18,9 +19,6 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(200),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 })
-
-/** Today as YYYY-MM-DD in the company time zone. */
-const todayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 export function documentsRouter(db: Db, config: Config): Router {
   const router = Router()

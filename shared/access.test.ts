@@ -36,6 +36,15 @@ describe('capabilities', () => {
     expect(capabilities(['hr'], true).employeesRead).toBe('all')
   })
 
+  it('grants receivablesRead to sales, finance, director and leadership only', () => {
+    const allowed = ['sales_rep', 'sales_manager', 'director', 'finance_staff', 'finance_approver', 'leadership']
+    for (const r of ROLES) expect([r, capabilities([r], false).receivablesRead]).toEqual([r, allowed.includes(r)])
+    expect(capabilities([], false).receivablesRead).toBe(false)
+    // Roles add up, and the right has no scope of its own.
+    expect(capabilities(['operations', 'sales_rep'], false)).toMatchObject({ receivablesRead: true, accountsRead: 'all' })
+    expect(capabilities(['sales_rep'], false)).toMatchObject({ receivablesRead: true, accountsRead: 'own' })
+  })
+
   it('knows every role', () => {
     for (const r of ROLES) expect(() => capabilities([r], false)).not.toThrow()
   })

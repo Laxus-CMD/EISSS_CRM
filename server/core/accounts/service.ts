@@ -171,6 +171,17 @@ export async function accountNames(t: Queryable, actor: Actor, ids: string[]): P
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
+/**
+ * For accounting: the ids of every account the actor may see, archived ones included (they can
+ * still owe money). null means the scope is all, so callers need no filter.
+ */
+export async function accountIdsInScope(t: Queryable, actor: Actor): Promise<string[] | null> {
+  if (actor.caps.accountsRead === 'all') return null
+  const p = new Params()
+  const { rows } = await t.query<{ id: string }>(`SELECT a.id FROM accounts a WHERE ${accountsVisible(actor, p)} ORDER BY a.id`, p.values)
+  return rows.map((r) => r.id)
+}
+
 /** Owners must be active users who work accounts. */
 const OWNER_ROLES = ['sales_rep', 'sales_manager', 'director']
 

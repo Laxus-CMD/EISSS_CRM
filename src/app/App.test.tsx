@@ -120,8 +120,8 @@ describe('Overview', () => {
     // A small status in words inside Needs action, not a full-width banner.
     expect(focus).toHaveTextContent('All clear')
     expect(screen.getByText('Open accounts').parentElement).toHaveTextContent('3 customers · 0 suppliers · 1 archived')
-    // Later sources are one muted note, not a row of placeholders.
-    expect(screen.getByText(/Collections and bills join this list/)).toBeInTheDocument()
+    // Later sources are one muted note, not a row of placeholders. This payload has no due work.
+    expect(screen.getByText(/Approvals will join with HR/)).toBeInTheDocument()
     expect(screen.queryByText(/Not built yet/)).not.toBeInTheDocument()
     // One owner reads as a compact row, with no chart to toggle.
     expect(screen.queryByRole('tab', { name: 'Table' })).not.toBeInTheDocument()

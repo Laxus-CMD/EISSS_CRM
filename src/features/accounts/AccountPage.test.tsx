@@ -44,12 +44,14 @@ describe('Customer 360', () => {
       'GET /deals': () => ({ json: { deals: [], total: 0 } }),
       'GET /activities': () => ({ json: { activities: [], total: 0 } }),
       'GET /stages': () => ({ json: { stages: [] } }),
+      'GET /receivables/accounts/:id': () => ({ json: { asOf: '2026-11-28', invoices: { items: [], total: 0 }, receipts: { items: [], total: 0 }, summary: { invoicedMinor: '0', receivedMinor: '0', balanceMinor: '0', openCount: 0, overdueMinor: '0', overdueCount: 0 } } }),
     })
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Bluefin Marine Supply' })).toBeInTheDocument()
     expect(screen.getAllByText('Sample').length).toBeGreaterThan(0)
     expect(await screen.findByText('No contacts yet')).toBeInTheDocument()
-    expect(screen.getByText('Balance').closest('[data-state]')).toHaveAttribute('data-state', 'not-built')
+    expect(await screen.findByText('No invoices yet')).toBeInTheDocument()
+    expect(screen.getByText('Sales orders').closest('[data-state]')).toHaveAttribute('data-state', 'not-built')
     expect(screen.queryByText(/\b0\.00\b|₱0|\$0/)).not.toBeInTheDocument()
   })
 
@@ -61,6 +63,7 @@ describe('Customer 360', () => {
       'GET /deals': () => ({ json: { deals: [], total: 0 } }),
       'GET /activities': () => ({ json: { activities: [], total: 0 } }),
       'GET /stages': () => ({ json: { stages: [] } }),
+      'GET /receivables/accounts/:id': () => ({ json: { asOf: '2026-11-28', invoices: { items: [], total: 0 }, receipts: { items: [], total: 0 }, summary: { invoicedMinor: '0', receivedMinor: '0', balanceMinor: '0', openCount: 0, overdueMinor: '0', overdueCount: 0 } } }),
     })
     render(<App />)
     const alert = await screen.findByText('Could not load')
@@ -76,6 +79,7 @@ describe('Customer 360', () => {
       'GET /deals': () => ({ json: { deals: [], total: 0 } }),
       'GET /activities': () => ({ json: { activities: [], total: 0 } }),
       'GET /stages': () => ({ json: { stages: [] } }),
+      'GET /receivables/accounts/:id': () => ({ json: { asOf: '2026-11-28', invoices: { items: [], total: 0 }, receipts: { items: [], total: 0 }, summary: { invoicedMinor: '0', receivedMinor: '0', balanceMinor: '0', openCount: 0, overdueMinor: '0', overdueCount: 0 } } }),
       'PATCH /accounts/:id': () => ({ status: 409, json: { error: 'Someone else changed this account.', current: account({ name: 'Bluefin Renamed', version: 3 }) } }),
     })
     render(<App />)
@@ -98,6 +102,7 @@ describe('Customer 360', () => {
       'GET /deals': () => ({ json: { deals: [], total: 0 } }),
       'GET /activities': () => ({ json: { activities: [], total: 0 } }),
       'GET /stages': () => ({ json: { stages: [] } }),
+      'GET /receivables/accounts/:id': () => ({ json: { asOf: '2026-11-28', invoices: { items: [], total: 0 }, receipts: { items: [], total: 0 }, summary: { invoicedMinor: '0', receivedMinor: '0', balanceMinor: '0', openCount: 0, overdueMinor: '0', overdueCount: 0 } } }),
       'POST /accounts/:id/archive': () => ((current = account({ archivedAt: '2026-11-27T00:00:00.000Z', version: 3 })), { json: { account: current } }),
       'POST /accounts/:id/restore': () => ((current = account({ version: 4 })), { json: { account: current } }),
     })
@@ -117,6 +122,7 @@ describe('Customer 360', () => {
       'GET /deals': () => ({ json: { deals: [], total: 0 } }),
       'GET /activities': () => ({ json: { activities: [], total: 0 } }),
       'GET /stages': () => ({ json: { stages: [] } }),
+      'GET /receivables/accounts/:id': () => ({ json: { asOf: '2026-11-28', invoices: { items: [], total: 0 }, receipts: { items: [], total: 0 }, summary: { invoicedMinor: '0', receivedMinor: '0', balanceMinor: '0', openCount: 0, overdueMinor: '0', overdueCount: 0 } } }),
     })
     render(<App />)
     await screen.findByRole('heading', { name: 'Bluefin Marine Supply' })

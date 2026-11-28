@@ -45,6 +45,40 @@ export interface OpenItem extends AgingInput {
 type Bucket = 'current' | 'days1to30' | 'days31to60' | 'days61to90' | 'over90'
 const BUCKETS: Bucket[] = ['current', 'days1to30', 'days31to60', 'days61to90', 'over90']
 
+/** Query placeholders (like "$2") already added to the caller's parameter list. */
+export interface LiveSqlParams {
+  /** The date the documents are read as of, a date or text cast to date. */
+  through: string
+  /** The kind of settlement that pays down the document (receipt or payment). */
+  settleKind: string
+  /** Only this legal entity. Leave out to read every entity. */
+  entity?: string
+  /** Only documents of these accounts (an array of uuid). Leave out for every account. */
+  accounts?: string
+}
+
+/**
+ * The common table expressions behind aging, Customer 360 and Overview, so they can never
+ * disagree. "docs" is every posted document dated on or before the date. "gone" is true when its
+ * void journal is dated on or before the date. "live" is docs that are not gone. "settled" is
+ * what live settlements have applied to each document. A receipt or bill payment always belongs
+ * to the same account as the document it applies to, so an account filter is safe here.
+ * Use as: WITH ${liveSql(...)} SELECT ...
+ */
+export function liveSql(f: LiveSqlParams): string {
+  return `docs AS (
+       SELECT d.id, d.entity_id, d.kind, d.account_id, d.entry_on, d.due_on, d.number, d.total_minor, d.payload->>'appliesTo' AS applies_to,
+              (d.voided_at IS NOT NULL AND v.entry_on <= ${f.through}::date) AS gone
+         FROM accounting_documents d
+         LEFT JOIN journal_entries v ON (v.entity_id, v.id) = (d.entity_id, d.void_journal_id)
+        WHERE d.journal_id IS NOT NULL AND d.entry_on <= ${f.through}::date${f.entity ? ` AND d.entity_id = ${f.entity}` : ''}${f.accounts ? ` AND d.account_id = ANY(${f.accounts}::uuid[])` : ''}
+     ), live AS (
+       SELECT * FROM docs WHERE NOT gone
+     ), settled AS (
+       SELECT applies_to, sum(total_minor) AS amount FROM live WHERE kind = ${f.settleKind} AND applies_to IS NOT NULL GROUP BY applies_to
+     )`
+}
+
 /**
  * Open invoices (receivables) or bills (payables) as of a date. A document counts when it was
  * posted on or before the date and not voided by then. A void dated after the date does not
@@ -54,15 +88,7 @@ const BUCKETS: Bucket[] = ['current', 'days1to30', 'days31to60', 'days61to90', '
 export async function openItems(t: Queryable, actor: Actor, entityId: string, kind: AgingKind, through: string): Promise<OpenItem[]> {
   const [docKind, settleKind] = kind === 'receivables-aging' ? ['invoice', 'receipt'] : ['bill', 'payment']
   const { rows } = await t.query<Omit<OpenItem, 'accountName'>>(
-    `WITH live AS (
-       SELECT d.id, d.kind, d.account_id, d.entry_on, d.due_on, d.number, d.total_minor, d.payload->>'appliesTo' AS applies_to
-         FROM accounting_documents d
-         LEFT JOIN journal_entries v ON (v.entity_id, v.id) = (d.entity_id, d.void_journal_id)
-        WHERE d.entity_id = $1 AND d.journal_id IS NOT NULL AND d.entry_on <= $2::date
-          AND (d.voided_at IS NULL OR v.entry_on > $2::date)
-     ), settled AS (
-       SELECT applies_to, sum(total_minor) AS amount FROM live WHERE kind = $4 AND applies_to IS NOT NULL GROUP BY applies_to
-     )
+    `WITH ${liveSql({ through: '$2', settleKind: '$4', entity: '$1' })}
      SELECT * FROM (
        SELECT i.id, i.kind, i.number::text AS number, i.account_id AS "accountId",
               to_char(i.entry_on, 'YYYY-MM-DD') AS "entryOn", to_char(coalesce(i.due_on, i.entry_on), 'YYYY-MM-DD') AS "dueOn",

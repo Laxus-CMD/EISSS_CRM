@@ -1,3 +1,4 @@
+import { todayIn as sharedTodayIn } from '@shared/dates'
 import type { Tone } from '@/components/ui/Chip'
 import { get, post, qs } from '@/lib/api'
 import type { DocumentKind } from './kinds'
@@ -66,7 +67,7 @@ export const partyKind = (kind: DocumentKind): 'customer' | 'supplier' => (kind 
 
 /** Today as YYYY-MM-DD in the company time zone, or '' until the zone is known. Never the browser's zone. */
 export function todayIn(timeZone: string | null): string {
-  return timeZone ? new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) : ''
+  return timeZone ? sharedTodayIn(timeZone) : ''
 }
 
 /** What is left to settle on a posted invoice or bill, in centavos as text. */

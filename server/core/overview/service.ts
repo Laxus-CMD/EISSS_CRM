@@ -1,8 +1,10 @@
 import { dueGroup, type DueGroup } from '../../../shared/due.ts'
+import { formatMinorText } from '../../../shared/money.ts'
+import { dueDocuments, type DueMoney } from '../../accounting/receivables.ts'
 import { ownerIn, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import type { Actor } from '../../sessions.ts'
-import { accountWhere, countAccounts } from '../accounts/service.ts'
+import { accountIdsInScope, accountWhere, countAccounts } from '../accounts/service.ts'
 import { countContacts } from '../contacts/service.ts'
 import { myFollowUps } from '../activities/service.ts'
 import { pipelineByStage, wonThisMonth, type AmountTotal } from '../deals/service.ts'
@@ -15,12 +17,14 @@ import { countLeads } from '../leads/service.ts'
  */
 
 export interface ActionItem {
-  id: 'overdue-follow-ups' | 'inactive-login' | 'ownerless-accounts' | 'no-department'
+  id: 'overdue-follow-ups' | 'overdue-collections' | 'overdue-bills' | 'inactive-login' | 'ownerless-accounts' | 'no-department'
   /** Urgent items come first in the focus banner. */
   urgent: boolean
   title: string
   detail: string
   count: number
+  /** Accounts beyond the items shown. Set only where items are distinct accounts. */
+  more?: number
   items: { kind: 'employee' | 'account' | 'lead'; id: string; label: string }[]
 }
 
@@ -43,6 +47,10 @@ export interface Overview {
   }
   /** Open follow-ups assigned to the person, by due group. Only for people who work sales records. */
   followUps?: { counts: Record<DueGroup, number>; items: FollowUpItem[]; total: number }
+  /** Unpaid invoices of accounts the person may see. Absent means no access, never zero. */
+  collections?: DueMoney
+  /** Unpaid bills, for people who read accounting. Absent means no access, never zero. */
+  bills?: DueMoney
   pipeline?: { stageId: string; name: string; deals: number; totalMinor: number; withAmount: number }[]
   won?: AmountTotal & { since: string }
   actions: ActionItem[]
@@ -51,6 +59,26 @@ export interface Overview {
 }
 
 const SHOW = 5
+const DUE_ITEMS = 12
+
+/** An urgent action for overdue money, one link per account, oldest first. */
+function overdueAction(id: 'overdue-collections' | 'overdue-bills', due: DueMoney, one: string, many: string): ActionItem | null {
+  const n = due.counts.overdue
+  if (!n) return null
+  const overdue = due.items.filter((i) => i.group === 'overdue')
+  const peso = (minor: string) => `PHP ${formatMinorText(minor).replace('₱', '')}`
+  const accounts = new Map<string, string>()
+  for (const i of overdue) if (!accounts.has(i.account.id)) accounts.set(i.account.id, i.account.name)
+  return {
+    id,
+    urgent: true,
+    title: n === 1 ? `1 ${one} is overdue` : `${n} ${many} are overdue`,
+    detail: overdue[0] ? `Oldest due ${overdue[0].dueOn}, ${peso(overdue[0].outstandingMinor)}.` : `${peso(due.amountMinor.overdue)} is overdue.`,
+    count: n,
+    items: [...accounts].slice(0, SHOW).map(([accountId, label]) => ({ kind: 'account' as const, id: accountId, label })),
+    more: Math.max(0, accounts.size - SHOW),
+  }
+}
 
 export async function overview(t: Queryable, actor: Actor, now: Date, timeZone: string): Promise<Overview> {
   const out: Overview = { generatedAt: now.toISOString(), counts: {}, actions: [] }
@@ -101,6 +129,18 @@ export async function overview(t: Queryable, actor: Actor, now: Date, timeZone: 
       p.values,
     )
     out.accountsByOwner = rows.map((r) => ({ ownerId: r.owner_id, ownerName: r.owner_name, ownerActive: r.owner_active, count: r.n }))
+  }
+
+  // Money due. Independent of the follow-ups block above: it has its own rights.
+  if (c.receivablesRead && c.accountsRead !== 'none') {
+    out.collections = await dueDocuments(t, actor, 'invoice', await accountIdsInScope(t, actor), now, timeZone, DUE_ITEMS)
+    const action = overdueAction('overdue-collections', out.collections, 'invoice', 'invoices')
+    if (action) out.actions.push(action)
+  }
+  if (c.accountingRead) {
+    out.bills = await dueDocuments(t, actor, 'bill', null, now, timeZone, DUE_ITEMS)
+    const action = overdueAction('overdue-bills', out.bills, 'bill', 'bills')
+    if (action) out.actions.push(action)
   }
 
   const [active, inactive] = await Promise.all([

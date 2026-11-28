@@ -3,6 +3,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { documentsRouter } from './accounting/documents-routes.ts'
 import { reportRoutes } from './accounting/reportRoutes.ts'
+import { receivablesRoutes } from './accounting/receivablesRoutes.ts'
 import { accountingRoutes } from './accounting/routes.ts'
 import { authRoutes, DEFAULT_LIMITS, type AuthLimits } from './auth/routes.ts'
 import type { Config } from './config.ts'
@@ -91,6 +92,7 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/import', importRoutes(db))
   app.use('/api/search', searchRoutes(db))
   app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db), documentsRouter(db, config))
+  app.use('/api/receivables', receivablesRoutes(db, config))
   app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {
     res.json({ timeZone: config.COMPANY_TIMEZONE })
