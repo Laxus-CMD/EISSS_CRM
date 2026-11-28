@@ -60,7 +60,7 @@ describe('every tab and detail screen', () => {
   const ID = (kind: number, n: number) => `${kind.toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
   const hashes = [
     ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
-    '#/operations/items', '#/operations/stock', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers',
+    '#/operations/items', '#/operations/stock', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers', '#/operations/projects', `#/operations/projects/${ID(25, 1)}`,
     '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
     `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
   ]
@@ -146,6 +146,52 @@ describe('the demo', () => {
     await expect(post('/operations/stock/movements', {})).rejects.toMatchObject({ status: 403, message: READ_ONLY_MESSAGE })
     session.persona = 'employee'
     await expect(get('/operations/stock')).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('serves projects with actuals for finance and with no actual keys for operations', async () => {
+    type Summary = { project: { id: string; code: string; budgetMinor: number | null }; actuals?: { actualMinor: string; varianceMinor?: string; pending: { netMinor: string; count: number }; totalDocuments: number } }
+    session.persona = 'finance_staff'
+    const list = await get<{ projects: { id: string; code: string; status: string }[]; total: number }>('/operations/projects')
+    expect(list.projects.map((p) => p.code)).toEqual(['PRJ-100', 'PRJ-200', 'PRJ-300'])
+    const [fit, trial, pilot] = await Promise.all(list.projects.map((p) => get<Summary>(`/operations/projects/${p.id}/summary`)))
+    // Posted rack bill 80,000 and courier expense 4,500 are actual. The approved packaging bill is pending, never in the actual.
+    expect(fit!.actuals).toMatchObject({ actualMinor: '8450000', varianceMinor: '41550000', pending: { count: 1, netMinor: '2200000' }, totalDocuments: 3 })
+    // No budget means no variance key at all.
+    expect(trial!.actuals).toMatchObject({ actualMinor: '6000000' })
+    expect('varianceMinor' in trial!.actuals!).toBe(false)
+    expect(trial!.project.budgetMinor).toBeNull()
+    expect(pilot!.actuals).toMatchObject({ actualMinor: '1500000', varianceMinor: '6500000' })
+    session.persona = 'operations'
+    const ops = await get<Summary>(`/operations/projects/${list.projects[0]!.id}/summary`)
+    expect(Object.keys(ops)).toEqual(['project'])
+    expect(ops.project.budgetMinor).toBe(50000000)
+    expect(JSON.stringify(ops)).not.toMatch(/actual|variance|pending/i)
+    session.persona = 'hr'
+    await expect(get('/operations/projects')).rejects.toMatchObject({ status: 403 })
+    await expect(post('/operations/projects', {})).rejects.toMatchObject({ status: 403, message: READ_ONLY_MESSAGE })
+  })
+
+  it('shows the project screen with actuals for finance and without them for operations', async () => {
+    session.persona = 'finance_staff'
+    window.location.hash = '#/operations/projects'
+    const view = render(<DemoShell />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open project PRJ-100' }))
+    let dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByTestId('project-actual')).toHaveTextContent('₱84,500.00')
+    expect(within(dialog).getByTestId('project-variance')).toHaveTextContent('₱415,500.00')
+    expect(within(dialog).getByTestId('project-pending')).toHaveTextContent('₱22,000.00 in 1 document')
+    expect(within(dialog).getByRole('button', { name: 'Tag a document' })).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('link', { name: /Bill|Expense/ }).length).toBe(3)
+    view.unmount()
+    session.persona = 'operations'
+    window.location.hash = '#/operations/projects'
+    render(<DemoShell />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open project PRJ-200' }))
+    dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('No budget set')).toBeInTheDocument()
+    expect(within(dialog).getByText('Actual costs are shown to people who can read Accounting.')).toBeInTheDocument()
+    expect(within(dialog).queryByTestId('project-actual')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Tag a document' })).toBeNull()
   })
 
   it('answers what it does not know with a 404', async () => {

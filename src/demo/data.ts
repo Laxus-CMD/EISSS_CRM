@@ -8,7 +8,7 @@ import type { Account, Contact } from '@/features/accounts/api'
 import type { AuditEvent, UserRecord } from '@/features/admin/api'
 import type { Activity, ActivityKind, Deal, Lead, Stage } from '@/features/crm/api'
 import type { Department, Employee } from '@/features/employees/api'
-import type { Item, PoLine, PoStatus, PurchaseOrder, Quote, QuoteLine, QuoteStatus, Receipt, SalesOrder, StockMovement } from '@/features/operations/api'
+import type { Item, PoLine, PoStatus, Project, PurchaseOrder, Quote, QuoteLine, QuoteStatus, Receipt, SalesOrder, StockMovement } from '@/features/operations/api'
 import type { Role } from '@shared/access'
 import type { ChartAccount, Classification, Mapping, TaxRate } from '@/features/accounting/Config'
 import type { DocumentDetail } from '@/features/accounting/documentsApi'
@@ -23,7 +23,7 @@ export const addDays = (date: string, n: number): string => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
-const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21, stock: 22, poline: 23, receipt: 24 }
+const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21, stock: 22, poline: 23, receipt: 24, project: 25 }
 /** A UUID-shaped id, because the router only reads ids of that shape. */
 const uid = (kind: keyof typeof KIND, n: number) => `${KIND[kind].toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -56,6 +56,9 @@ export interface Demo {
   orders: SalesOrder[]
   purchaseOrders: PurchaseOrder[]
   receipts: Receipt[]
+  projects: Project[]
+  /** Which project each tagged bill or expense belongs to. */
+  projectTags: { documentId: string; projectId: string; entityId: string; taggedAt: string }[]
   audit: AuditEvent[]
 }
 
@@ -371,6 +374,24 @@ export function buildDemo(now: Date = new Date()): Demo {
   build(1, E1_DOCS)
   build(2, E2_DOCS)
 
+  // Projects: one active with a budget, one on hold with none, one closed. Tags point at bills and expenses.
+  const PROJECTS: { code: string; name: string; status: Project['status']; account: number | null; budget: number | null; memo: string; tags: string[] }[] = [
+    { code: 'PRJ-100', name: 'Store fit-out', status: 'active', account: 3, budget: 50000000, memo: 'Racking, fixtures and packaging for the new store.', tags: ['Rack fabrication', 'Courier fees', 'Approved: packaging restock'] },
+    { code: 'PRJ-200', name: 'Packaging line trial', status: 'on_hold', account: null, budget: null, memo: 'Waiting on a decision about the supplier.', tags: ['Packaging stock'] },
+    { code: 'PRJ-300', name: 'Brochure pilot', status: 'closed', account: 2, budget: 8000000, memo: 'Finished last quarter.', tags: ['Brochure printing'] },
+  ]
+  const projects: Project[] = PROJECTS.map((p, i) => ({
+    id: uid('project', i + 1), code: p.code, name: p.name, account: p.account ? { id: uid('account', p.account), name: ACCOUNTS[p.account - 1]!.name } : null, status: p.status,
+    startsOn: ago(120 - i * 20), endsOn: p.status === 'closed' ? ago(10) : null, budgetMinor: p.budget, currency: 'PHP', memo: p.memo, isSample: true, version: 1, archivedAt: null,
+    createdAt: at(120), updatedAt: at(20), canEdit: false,
+  }))
+  const projectTags = PROJECTS.flatMap((p, i) =>
+    p.tags.map((memo, n) => {
+      const doc = documents.find((d) => (d.kind === 'bill' || d.kind === 'expense') && d.memo === memo)!
+      return { documentId: doc.id, projectId: uid('project', i + 1), entityId: doc.entityId, taggedAt: at(50 - n) }
+    }),
+  )
+
   const items: Item[] = ITEMS.map((it, i) => ({
     id: uid('item', i + 1), sku: it.sku, name: it.name, description: null, kind: it.kind, uom: it.uom, tracksStock: it.track, salePriceMinor: it.price,
     reorderLevelMilli: it.reorder, currency: 'PHP', isSample: true, hasMovements: STOCK.some((m) => m[0] === i + 1), version: 1, archivedAt: it.archived ? at(40) : null, createdAt: at(250), updatedAt: at(30), canEdit: true,
@@ -423,11 +444,11 @@ export function buildDemo(now: Date = new Date()): Demo {
   for (const o of orders) if (o.quote) quotes.find((x) => x.id === o.quote!.id)!.orderId = o.id
 
   // Purchase orders: made and submitted by Ivy (operations), decided by Ben or Paolo, one of each state.
-  const POS: { number: string | null; status: PoStatus; supplier: number; memo: string; reason?: string; decider?: number; lines: [item: number, qtyUnits: number][] }[] = [
+  const POS: { number: string | null; status: PoStatus; supplier: number; project?: number; memo: string; reason?: string; decider?: number; lines: [item: number, qtyUnits: number][] }[] = [
     { number: null, status: 'draft', supplier: 9, memo: 'Carton restock, not yet submitted', lines: [[4, 40]] },
     { number: '1', status: 'submitted', supplier: 10, memo: 'Pallet wrap for the quarter', lines: [[3, 120]] },
     { number: '2', status: 'submitted', supplier: 11, memo: 'Freezer bin order', lines: [[1, 10], [2, 4]] },
-    { number: '3', status: 'approved', supplier: 9, memo: 'Barcode labels', decider: 4, lines: [[4, 200]] },
+    { number: '3', status: 'approved', supplier: 9, project: 1, memo: 'Barcode labels', decider: 4, lines: [[4, 200]] },
     { number: '4', status: 'rejected', supplier: 12, memo: 'Printed uniforms', decider: 5, reason: 'Price is above the agreed rate. Ask for a new quote.', lines: [[5, 60]] },
     { number: '5', status: 'cancelled', supplier: 7, memo: 'Replaced by a larger order', lines: [[2, 2]] },
   ]
@@ -451,6 +472,7 @@ export function buildDemo(now: Date = new Date()): Demo {
     const sent = p.status !== 'draft' && !(p.status === 'cancelled' && !p.number)
     return {
       id: uid('po', i + 1), number: p.number, status: p.status, supplier: { id: uid('account', p.supplier), name: ACCOUNTS[p.supplier - 1]!.name },
+      project: p.project ? { id: uid('project', p.project), code: PROJECTS[p.project - 1]!.code, name: PROJECTS[p.project - 1]!.name } : null,
       orderedOn: addDays(today, -10 + i), expectedOn: addDays(today, 7 + i), memo: p.memo, lineCount: lines.length, totalMinor: String(lines.reduce((t, l) => t + BigInt(l.lineTotalMinor), 0n)),
       submittedBy: sent ? uid('user', 6) : null, submittedAt: sent ? at(9 - i) : null, decidedBy: p.decider ? uid('user', p.decider) : null, decidedAt: p.decider ? at(5) : null,
       receiving: p.status !== 'approved' ? null : got === 0n ? 'open' : got >= ordered ? 'received' : 'partial',
@@ -487,5 +509,5 @@ export function buildDemo(now: Date = new Date()): Demo {
     changes: changes as Record<string, unknown>, ip: '203.0.113.7', actorId: uid('user', i % 2 ? 4 : 20), actorName: i % 2 ? 'Ben Cruz' : 'Sam Admin', actorEmail: i % 2 ? 'ben.cruz@demo.example' : 'sam.admin@demo.example',
   }))
 
-  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, stockMovements, quotes, orders, purchaseOrders, receipts, audit }
+  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, stockMovements, quotes, orders, purchaseOrders, receipts, projects, projectTags, audit }
 }

@@ -83,6 +83,17 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 Approve of a PO racing a receive does not apply: only an approved PO can be received and nothing un-approves it.
 
+### Projects and tagging
+
+| File | Test | What it proves |
+| --- | --- | --- |
+| `server/operations/projects.test.ts` | lets a tag racing a post of the same draft land only before the post | The tag holds the document FOR UPDATE (accounting's `readDocument`) and the post takes the same lock. Six rounds: the post always succeeds, and a tag is either written while the document was a draft (201) or refused with 409 because the post won first. A tag never sits on a document that was posted before it |
+| | lets a raw tag insert racing a post: the post waits | A direct SQL insert into `project_documents` takes the document FOR SHARE in the trigger, so the post waits for it. The post always succeeds and the tag exists only if the insert committed first |
+| | lets parallel tags of one document to two projects have one winner | Both lock the document FOR UPDATE, so they queue. One 201, one 409, one row, five rounds |
+| | lets a project close racing a tag have one order | The close locks the project FOR UPDATE, the tag locks it FOR UPDATE after the document lock. Either the tag lands before the close (201, one row) or it is refused (409, no row). The project always ends closed. Six rounds |
+| | lets exactly one of two parallel tags win at the cap | With 4999 tags in place, two parallel tags of new documents: the project row lock FOR UPDATE makes counting and inserting atomic, so one 201, one 409, and the project ends at exactly 5000 |
+| | lets a PO link racing a project close have one order | The PO insert trigger reads the project FOR SHARE, so a link is either written before the close or refused with 400. Four rounds |
+
 ## Not covered by any test yet
 
 - Revoking UPDATE and DELETE on `audit_log` from the app role. It needs a separate app role, set up at deploy.

@@ -46,8 +46,9 @@ Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enfor
 | `purchasingWrite` | Operations | Create a draft purchase order, replace its lines, submit and cancel it. Receive goods against an approved one (a PO with anything received cannot be cancelled) | `POST /api/operations/purchase-orders/:id/receipts` and the PO routes |
 | `purchasingRead` and `journalPost` | Finance staff | Make one draft bill from a goods receipt. Operations and the other readers get 403 | `POST /api/operations/receipts/:id/bill` |
 | `purchasingApprove` | Finance approver, director | Approve or reject a submitted purchase order, but never one they created or submitted | all |
-| `projectsRead` | Operations, finance staff, finance approver, director, leadership | Reserved: projects | none yet |
-| `projectsWrite` | Operations | Reserved: edit projects | none yet |
+| `projectsRead` | Operations, finance staff, finance approver, director, leadership | List and read projects with their budget (every row, no account scope). Shows the Projects tab. Read which project a document is tagged to. Read a project's summary: the project for everyone, and the actuals only with `accountingRead` (for anyone else the actual, variance, pending and document keys do not exist, they are never zero) | `GET /api/operations/projects`, `/:id`, `/:id/summary`, `/documents/:documentId` (the project of a document, without who tagged it) |
+| `projectsWrite` | Operations | Create and edit projects, change their status (a close is audited), archive and restore | `POST`, `PATCH`, `/archive`, `/restore` on `/api/operations/projects` |
+| `projectsRead` and `journalPost` | Finance staff | Tag an unposted bill or expense to an active project. A tag is never changed or removed. Operations and the other readers get 403 | `POST /api/operations/projects/:id/documents` |
 
 Notes:
 - Stock: a role without `itemsRead` gets 403 on the whole resource. `POST /stock/movements` needs `stockWrite` and answers 403 before the body is read. Rows are not scoped. Archived items may be issued and adjusted. A service or an item that does not track stock is refused. There is no value, price or cost field anywhere in stock.
@@ -117,7 +118,11 @@ A sales rep reads no accounting screen and no accounting API. They see invoices,
 | Bill a receipt (`purchasingRead` and `journalPost`) | 403 | 403 | 403 | no | yes | no | no | 403 | no | 403 |
 | Stock on hand and movements (`itemsRead`) | 403 | yes | yes | yes | yes | yes | yes | 403 | yes | 403 |
 | Stock issue and adjustment (`stockWrite`) | 403 | no | no | no | no | no | yes | 403 | no | 403 |
-| Projects | Reserved capabilities, no routes before slice 4.5 | | | | | | | | | |
+| Projects list, detail and budget (`projectsRead`, every row) | 403 | 403 | 403 | all | all | all | all | 403 | all | 403 |
+| Projects create, edit, status, archive, restore (`projectsWrite`) | 403 | 403 | 403 | no | no | no | yes | 403 | no | 403 |
+| Project actuals, variance, pending and tagged documents (`projectsRead` and `accountingRead`) | 403 | 403 | 403 | absent | yes | yes | absent | 403 | yes | 403 |
+| Tag a bill or expense to a project (`projectsRead` and `journalPost`) | 403 | 403 | 403 | no | yes | no | no | 403 | no | 403 |
+| Link a project on a draft purchase order (`purchasingWrite` and `projectsRead`) | 403 | 403 | 403 | no | no | no | yes | 403 | no | 403 |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.

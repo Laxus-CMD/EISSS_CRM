@@ -184,6 +184,8 @@ export interface PurchaseOrder {
   number: string | null
   status: PoStatus
   supplier: { id: string; name: string | null }
+  /** The project this order's cost belongs to. Only a draft can change it. */
+  project: { id: string; code: string; name: string } | null
   orderedOn: string
   expectedOn: string | null
   memo: string | null
@@ -209,6 +211,7 @@ export interface PurchaseOrder {
 }
 
 export interface PoBody {
+  projectId?: string | null
   orderedOn: string
   expectedOn: string | null
   memo: string | null
@@ -330,4 +333,89 @@ export const receivingApi = {
   list: (poId: string) => get<{ receipts: Receipt[] }>(`/operations/purchase-orders/${poId}/receipts`),
   receive: (poId: string, body: ReceiveBody) => post<{ receipt: Receipt }>(`/operations/purchase-orders/${poId}/receipts`, body),
   bill: (id: string, body: BillReceiptBody) => post<{ receipt: Receipt }>(`/operations/receipts/${id}/bill`, body),
+}
+
+export type ProjectStatus = 'active' | 'on_hold' | 'closed'
+
+export interface Project {
+  id: string
+  code: string
+  name: string
+  account: { id: string; name: string | null } | null
+  status: ProjectStatus
+  startsOn: string | null
+  endsOn: string | null
+  /** Whole centavos. Null means no budget set, which is not zero. */
+  budgetMinor: number | null
+  currency: 'PHP'
+  memo: string | null
+  isSample: boolean
+  version: number
+  archivedAt: string | null
+  createdAt: string
+  updatedAt: string
+  canEdit: boolean
+}
+
+export interface ProjectFields {
+  code: string
+  name: string
+  accountId: string | null
+  status: ProjectStatus
+  startsOn: string | null
+  endsOn: string | null
+  budgetMinor: number | null
+  memo: string | null
+}
+
+export interface TaggedDocument {
+  documentId: string
+  entityId: string
+  kind: 'bill' | 'expense'
+  status: BillState
+  number: string | null
+  entryOn: string
+  /** Before tax, as text. */
+  netMinor: string
+  live: boolean
+  taggedAt: string
+}
+
+/** Present only for people who can read Accounting. Never sent to anyone else. */
+export interface ProjectActuals {
+  asOf: string
+  budgetMinor: number | null
+  actualMinor: string
+  /** Absent when no budget is set. */
+  varianceMinor?: string
+  pending: { count: number; netMinor: string }
+  scheduled: { count: number; netMinor: string }
+  counts: { actual: number; pending: number; scheduled: number; voided: number; total: number }
+  isSample: boolean
+  documents: TaggedDocument[]
+  totalDocuments: number
+  /** More tags exist than were read, so the figures cover only some of them. */
+  truncated: boolean
+}
+
+export interface DocumentTag {
+  documentId: string
+  project: { id: string; code: string; name: string; status: ProjectStatus }
+}
+
+export const PROJECT_PAGE_SIZE = 50
+export const TAGGED_PAGE_SIZE = 20
+
+export const projectsApi = {
+  list: (f: { q?: string; status?: ProjectStatus; archived?: boolean; offset?: number; limit?: number }) =>
+    get<{ projects: Project[]; total: number }>(`/operations/projects${qs({ limit: PROJECT_PAGE_SIZE, ...f, archived: f.archived ? 'true' : undefined })}`),
+  get: (id: string) => get<{ project: Project }>(`/operations/projects/${id}`),
+  summary: (id: string, offset = 0) => get<{ project: Project; actuals?: ProjectActuals }>(`/operations/projects/${id}/summary${qs({ limit: TAGGED_PAGE_SIZE, offset })}`),
+  create: (body: ProjectFields) => post<{ project: Project }>('/operations/projects', body),
+  update: (id: string, version: number, body: Partial<ProjectFields>) => patch<{ project: Project }>(`/operations/projects/${id}`, { version, ...body }),
+  archive: (id: string, version: number) => post<{ project: Project }>(`/operations/projects/${id}/archive`, { version }),
+  restore: (id: string, version: number) => post<{ project: Project }>(`/operations/projects/${id}/restore`, { version }),
+  tag: (projectId: string, body: { entityId: string; documentId: string }) => post<{ tag: DocumentTag }>(`/operations/projects/${projectId}/documents`, body),
+  tagOf: (documentId: string) => get<{ tag: DocumentTag | null }>(`/operations/projects/documents/${documentId}`),
+  accounts: (q: string) => get<{ accounts: { id: string; name: string }[] }>(`/accounts${qs({ q, limit: 20 })}`),
 }

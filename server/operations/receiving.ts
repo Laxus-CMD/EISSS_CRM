@@ -8,6 +8,7 @@ import { forbidden, HttpError, notFound } from '../http.ts'
 import type { Actor } from '../sessions.ts'
 import { isoDate, line, multiline, uuid } from '../validation.ts'
 import { lockStockItems } from './locks.ts'
+import { tagNewBill } from './projects.ts'
 import { getPurchaseOrder, type PurchaseOrderRecord } from './purchasing.ts'
 import { ROUNDING_MESSAGE } from './quotes.ts'
 import { recordReceiptMovements } from './stock.ts'
@@ -381,6 +382,10 @@ export async function billReceipt(t: Queryable, actor: Actor, id: string, input:
   if (receipt.bill) return { created: false, receipt: await getReceipt(t, actor, id) }
   // A document that already existed under this request ID is not this receipt's bill.
   if (!made.created) throw new HttpError(409, 'Request ID already used for another document.')
+  // A PO with a project tags its bill in this transaction, while the bill is still a draft. A refusal rolls the bill back.
+  const { rows: tagged } = await t.query<{ project_id: string | null }>('SELECT project_id FROM purchase_orders WHERE id = $1', [receipt.po.id])
+  const projectId = tagged[0]?.project_id ?? null
+  if (projectId) await tagNewBill(t, actor, { documentId: made.document.id, entityId: input.entityId, projectId }, ip)
   await t.query('UPDATE goods_receipts SET bill_entity_id = $2, bill_document_id = $3, version = version + 1, updated_at = now() WHERE id = $1', [
     id, input.entityId, made.document.id,
   ])

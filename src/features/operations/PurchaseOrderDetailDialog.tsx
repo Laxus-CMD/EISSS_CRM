@@ -164,6 +164,10 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
               <dd>{po.supplier.name ?? 'Supplier'}</dd>
             </div>
             <div>
+              <dt className="text-xs text-muted">Project</dt>
+              <dd>{po.project ? <a className="text-accent underline" href={`#/operations/projects/${po.project.id}`}>{po.project.code} {po.project.name}</a> : <span className="text-faint">None</span>}</dd>
+            </div>
+            <div>
               <dt className="text-xs text-muted">Order date</dt>
               <dd>{po.orderedOn}</dd>
             </div>

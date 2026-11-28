@@ -323,6 +323,58 @@ export function createHandler(demo: Demo = buildDemo()) {
       return one ? ok({ receipt: billable(one) }) : missing
     }
 
+    if (path === '/operations/projects' || (m = /^\/operations\/projects\/documents\/([0-9a-f-]{36})$/.exec(path)) || (m = /^\/operations\/projects\/([0-9a-f-]{36})(\/summary)?$/.exec(path))) {
+      if (!caps.projectsRead) return denied
+      if (path.startsWith('/operations/projects/documents/')) {
+        const tag = demo.projectTags.find((t) => t.documentId === m![1])
+        const project = tag && demo.projects.find((p) => p.id === tag.projectId)
+        return ok({ tag: tag && project ? { documentId: tag.documentId, project: { id: project.id, code: project.code, name: project.name, status: project.status } } : null })
+      }
+      const rows = demo.projects.map((p) => ({ ...p, canEdit: caps.projectsWrite }))
+      if (m) {
+        const one = rows.find((p) => p.id === m![1])
+        if (!one) return missing
+        if (!m[2]) return ok({ project: one })
+        // Actuals exist only for people who can read Accounting. For anyone else the key is absent, never zero.
+        if (!caps.accountingRead) return ok({ project: one })
+        const tags = demo.projectTags.filter((t) => t.projectId === one.id)
+        let actual = 0n
+        let pending = 0n
+        let scheduled = 0n
+        let sample = one.isSample
+        const counts = { actual: 0, pending: 0, scheduled: 0, voided: 0, total: tags.length }
+        const documents = tags.map((t) => {
+          const d = demo.documents.find((x) => x.id === t.documentId)!
+          const live = d.status === 'posted' && d.entryOn <= today
+          if (demo.entities.find((e) => e.id === d.entityId)?.isSample) sample = true
+          if (live) {
+            actual += BigInt(d.netMinor)
+            counts.actual++
+          } else if (d.status === 'voided') {
+            counts.voided++
+          } else if (d.status === 'posted') {
+            scheduled += BigInt(d.netMinor)
+            counts.scheduled++
+          } else {
+            pending += BigInt(d.netMinor)
+            counts.pending++
+          }
+          return { documentId: d.id, entityId: d.entityId, kind: d.kind, status: d.status, number: d.number, entryOn: d.entryOn, netMinor: d.netMinor, live, taggedAt: t.taggedAt }
+        })
+        return ok({
+          project: one,
+          actuals: {
+            asOf: today, budgetMinor: one.budgetMinor, actualMinor: String(actual), ...(one.budgetMinor === null ? {} : { varianceMinor: String(BigInt(one.budgetMinor) - actual) }),
+            pending: { count: counts.pending, netMinor: String(pending) }, scheduled: { count: counts.scheduled, netMinor: String(scheduled) }, counts, isSample: sample,
+            documents: page(documents, q, 20), totalDocuments: documents.length, truncated: false,
+          },
+        })
+      }
+      const status = q.get('status')
+      const list = rows.filter((p) => has([p.code, p.name], q.get('q')) && (!status || p.status === status) && (flag(q, 'archived') ? p.archivedAt : !p.archivedAt))
+      return ok({ projects: page(list, q), total: list.length })
+    }
+
     if (path === '/operations/purchase-orders' || (m = /^\/operations\/purchase-orders\/([0-9a-f-]{36})$/.exec(path))) {
       if (!caps.purchasingRead) return denied
       const me = demo.me.userId

@@ -4,6 +4,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Money } from '@/components/ui/Money'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { useLoad } from '@/lib/useLoad'
+import { DocumentProject } from '@/features/operations/DocumentProject'
 import { documentsApi, openBalance, STATUS_LABELS, STATUS_TONES } from './documentsApi'
 import { ExportControls } from './ExportControls'
 import { KIND_LABELS } from './kinds'
@@ -46,6 +47,7 @@ function JournalLines({ path, id, title, accounts }: { path: string; id: string;
 export function DocumentDetailDialog({ path, id, accounts, onClose }: { path: string; id: string; accounts: Account[]; onClose: () => void }) {
   const doc = useLoad(() => documentsApi.get(path, id), `${path}:doc:${id}`)
   const d = doc.state === 'ready' ? doc.data.document : null
+  const entityId = path.split('/').filter(Boolean).at(-1) ?? ''
   return (
     <Dialog title={d ? `${KIND_LABELS[d.kind]} ${d.number ?? '(not numbered)'}` : 'Document'} onClose={onClose} wide>
       {doc.state === 'loading' ? <Loading label="Loading document" /> : null}
@@ -57,6 +59,7 @@ export function DocumentDetailDialog({ path, id, accounts, onClose }: { path: st
             <span className="text-muted">{d.accountName ?? 'Account not shown'}{d.dealName ? ` · Deal: ${d.dealName}` : ''}</span>
           </div>
           <p>{d.memo}</p>
+          {entityId && (d.kind === 'bill' || d.kind === 'expense') ? <DocumentProject entityId={entityId} doc={d} /> : null}
           <p className="text-muted">Dated {d.entryOn}{d.dueOn ? ` · Due ${d.dueOn}` : ''}</p>
           {d.settledMinor !== null && d.status === 'posted' ? (
             <p className="text-muted">Applied so far <Money minor={d.settledMinor} />. Open balance <Money minor={openBalance(d)} />.</p>

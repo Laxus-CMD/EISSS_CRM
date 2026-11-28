@@ -4,10 +4,12 @@ Notable changes to EISSS CRM. Newest first.
 
 ## Unreleased
 
-Status: Phase 3 (slices 3.0 to 3.7) and Phase 4 slices 4.1a, 4.1b, 4.2a, 4.2b, 4.3a, 4.4 and 4.3b are built. Slices 4.5a to Phase 6 are not started. Proposed next version is 0.2.0. It is not tagged and package.json still says 0.1.0.
+Status: Phase 3 (slices 3.0 to 3.7) and Phase 4 slices 4.1a, 4.1b, 4.2a, 4.2b, 4.3a, 4.4, 4.3b, 4.5a and 4.5b are built. Slice 4.6 to Phase 6 are not started. Proposed next version is 0.2.0. It is not tagged and package.json still says 0.1.0.
 
 ### Added
 
+- Tagging and actual cost (4.5b): finance staff tag an unposted bill or expense to an active project, from the project or from the document. A tag is never changed. The project shows budget, actual (posted bills and expenses, before tax, as of today), variance, and pending documents apart, to people who can read Accounting. Operations sees the budget and no actual. A bill made from a receipt of a purchase order with a project is tagged automatically. Accounting gained a read-only `costByDocument`. Migration 018.
+- Projects (4.5a): a code, name, status, dates and an optional budget (No budget set is never zero). Operations creates, edits, archives and restores them and links an active project to a draft purchase order. A Projects tab. Migration 017.
 - Goods receiving and bills (4.3b): operations receives goods against an approved purchase order, line by line, never more than was ordered. Items that track stock add to stock. Each receipt gets an internal number and cannot change. The order shows Nothing received, Partly received or Fully received, with a list filter, and cannot be cancelled once anything is received. Finance staff turn a receipt into one draft bill in a sample entity, with items equal to quantity times the agreed price, and the receipt shows the bill state (None, Draft bill, Awaiting approval, Posted, Voided). Migration 016.
 - Stock (4.4): an append-only log of issues and adjustments with a reason, and stock on hand in quantities only. Negative stock is refused. A Stock tab shows on hand, a Below reorder flag and the movements of each item. Operations issues and adjusts. A mistake is corrected with an opposite movement. An item's unit and stock tracking lock once it has a movement. Receiving will add stock in slice 4.3b. Migration 015.
 - Purchase orders (4.3a): draft, submit, approve, reject and cancel, with lines at the agreed supplier price, an expected date and an internal reference given at submit (shown as Purchase order 12). Operations creates and submits. A finance approver or director approves, never the creator or the submitter, and there is no value threshold. A rejection needs a reason. The Purchasing tab has an Awaiting my approval filter for approvers.

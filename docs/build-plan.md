@@ -41,8 +41,8 @@ Binding design: [phase-4-design.md](phase-4-design.md). Receiving needs stock, s
 - [x] 4.3a Purchase orders with approval: migration 014 (POs, lines, guard triggers, maker-checker CHECK), `/api/operations/purchase-orders`, a Purchasing tab with an Awaiting my approval filter. The creator and submitter cannot approve.
 - [x] 4.4 Stock movements and stock on hand, in quantities: migration 015 (append-only movements, item freeze trigger, negative stock refused), `/api/operations/stock`, a Stock tab, and `recordReceiptMovements` for 4.3b. Stock value waits for the costing decision.
 - [x] 4.3b Receiving and bills: migration 016 (receipts, receipt lines, over-receipt and immutability triggers, the stock foreign key, the cancel guard), `receiving.ts` with `receiveGoods` and `billReceipt`, receiving status derived on the PO list and detail, a Receiving section with Receive goods and Create bill dialogs, and the demo. Goods received become one draft bill through accounting's server functions, once.
-- [ ] 4.5a Projects.
-- [ ] 4.5b Tagging bills and expenses to projects, with budget against actual cost from posted documents.
+- [x] 4.5a Projects: migration 017 (projects with a budget that stays NULL when unset, unique code, `purchase_orders.project_id` editable only on a draft, a link check), `/api/operations/projects`, a Projects tab with create, edit and detail, and a project select on the PO dialog.
+- [x] 4.5b Tagging bills and expenses to projects, with budget against actual cost from posted documents: migration 018 (append-only `project_documents`, a trigger that allows only an unposted, unvoided bill or expense and an active project), accounting's read-only `costByDocument`, `tagDocument` and the summary, automatic tagging in `billReceipt`, a Tag a document control on the project and a Project row on the document, and the demo.
 - [ ] 4.6 Customer 360 orders, Overview items for operations, and Phase 4 docs.
 
 ## Phase 5: HR
@@ -106,6 +106,9 @@ The parallel run itself and the switch are the owner's job. They need real data.
 - Tax on PO prices and whether non-recoverable input tax counts in project actuals.
 - Whether operations may see project actuals.
 - Project budget categories and whether tagging after posting is ever allowed.
+- Whether a bill made from a PO receipt should be taggable to a closed project (it is, today, because the PO committed the cost), and whether a closed project should block that.
+- Whether the posted but future-dated cost counts in the actual.
+- Searching the documents to tag by number: unposted bills and expenses have no number yet, and the documents list has no text filter, so the Tag a document dialog filters by memo and account name on the screen. A server text filter is a later option.
 - Official numbering for quotes, orders and POs.
 - Quote validity, discounts and customer prices.
 - Whether operations should also work deals on supplier accounts, and whether suppliers need an owner list apart from operations users.

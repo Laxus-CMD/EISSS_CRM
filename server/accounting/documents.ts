@@ -346,3 +346,35 @@ export async function voidDocument(t: Queryable, actor: Actor, entityId: string,
   })
   return readDocument(t, entityId, id)
 }
+
+export interface DocumentCost {
+  entityId: string
+  kind: DocumentInput['kind']
+  /** Before tax. Tax is never part of a cost. */
+  netMinor: string
+  status: DocumentStatus
+  number: string | null
+  entryOn: string
+  /** Counts as a cost as of the date: posted, dated on or before it, and not voided on or before it. The aging rule. */
+  live: boolean
+  isSample: boolean
+}
+
+/**
+ * For other modules: kind, net, status and the live flag of documents as of a date, in one read-only query.
+ * "Live" is the rule of aging (reports.ts liveSql): posted, entry date on or before the date, and not gone,
+ * where gone means voided with a void journal dated on or before the date. A document that does not exist is
+ * missing from the answer. No row scope: callers pass ids they already hold through their own links.
+ */
+export async function costByDocument(t: Queryable, ids: string[], through: string): Promise<Map<string, DocumentCost>> {
+  if (!ids.length) return new Map()
+  const { rows } = await t.query<DocumentCost & { id: string }>(
+    `SELECT id, entity_id AS "entityId", kind, net_minor::text AS "netMinor", ${statusSql} AS status, number::text AS number,
+            to_char(entry_on, 'YYYY-MM-DD') AS "entryOn",
+            (journal_id IS NOT NULL AND entry_on <= $2::date AND NOT (voided_at IS NOT NULL AND coalesce(
+               (SELECT v.entry_on FROM journal_entries v WHERE (v.entity_id, v.id) = (accounting_documents.entity_id, accounting_documents.void_journal_id)) <= $2::date, false))) AS live,
+            (SELECT e.is_sample FROM legal_entities e WHERE e.id = accounting_documents.entity_id) AS "isSample"
+       FROM accounting_documents WHERE id = ANY($1::uuid[])`,
+    [[...new Set(ids)], through])
+  return new Map(rows.map(({ id, ...r }) => [id, r]))
+}

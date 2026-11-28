@@ -178,6 +178,7 @@ describe('create flow', () => {
     expect(sent.body).toEqual({
       requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       supplierId: 's1',
+      projectId: null,
       expectedOn: '2099-12-31',
       memo: 'Thanks',
       lines: [{ itemId: null, description: 'Pallet', quantityMilli: '1500', unitPriceMinor: 1000 }],

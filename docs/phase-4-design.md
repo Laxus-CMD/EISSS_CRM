@@ -53,7 +53,7 @@ server/operations/
 - 014_purchase_orders: `purchase_orders` (draft, submitted, approved, rejected, cancelled; created_by, submitted_by, approved_by; CHECK approver differs from creator and submitter), lines with agreed `unit_price_minor`, frozen from submit. Receiving status is derived.
 - 015_stock: append-only `stock_movements` (receipt, issue, adjustment; non-zero delta; reason required for issue and adjustment; no future dates; trigger blocks UPDATE, DELETE, TRUNCATE). On hand is a computed sum. No value columns.
 - 016_goods_receipts: `goods_receipts`, `goods_receipt_lines`, trigger keeps received at or below ordered (lock the PO line), `bill_document_id` unique, null to value once.
-- 017_projects: `projects` (code unique, status, budget_minor null stays null), `purchase_orders.project_id`, append-only `project_documents(document_id, project_id, entity_id)` allowed only for a bill or expense that is still a draft (not posted, not voided).
+- 017_projects: `projects` (code unique, status, budget_minor null stays null), `purchase_orders.project_id` (draft-editable, guard replaced with CREATE OR REPLACE). 018_project_documents: append-only `project_documents(document_id, project_id, entity_id)` allowed only for a bill or expense that is still a draft (not posted, not voided) and an active project. Built in 4.5, see decisions.md.
 
 ## Linkage to accounting
 

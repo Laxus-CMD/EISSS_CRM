@@ -8,6 +8,7 @@ import type { Queryable } from '../db.ts'
 import { forbidden, HttpError, notFound } from '../http.ts'
 import type { Actor } from '../sessions.ts'
 import { isoDate, multiline, uuid, version } from '../validation.ts'
+import { requireLinkableProject } from './projects.ts'
 import { assertItems, computeLines, quoteLineInput, MAX_QUOTE_LINES, type ComputedLine } from './quotes.ts'
 
 /**
@@ -27,11 +28,13 @@ const header = {
   orderedOn: isoDate.optional(),
   expectedOn: isoDate.nullable().default(null),
   memo: multiline(2000, 'Memo').default(null),
+  projectId: uuidLower.nullable().default(null),
   lines: z.array(quoteLineInput).max(MAX_QUOTE_LINES, `A purchase order has at most ${MAX_QUOTE_LINES} lines.`),
 }
 export const poCreateInput = z.strictObject({ requestId: uuidLower, supplierId: uuidLower, ...header })
 export type PoCreateInput = z.infer<typeof poCreateInput>
-export const poUpdateInput = z.strictObject({ version, ...header, orderedOn: isoDate, lines: header.lines.min(1, 'Add at least one line.') })
+// projectId in a PUT: left out keeps the link, null clears it, an id sets it.
+export const poUpdateInput = z.strictObject({ version, ...header, projectId: uuidLower.nullable().optional(), orderedOn: isoDate, lines: header.lines.min(1, 'Add at least one line.') })
 export type PoUpdateInput = z.infer<typeof poUpdateInput>
 export const rejectInput = z.strictObject({ version, reason: z.string({ error: 'Give a reason.' }).trim().min(1, 'Give a reason.').max(500, 'Keep the reason under 500 characters.') })
 
@@ -62,6 +65,8 @@ export interface PurchaseOrderRecord {
   number: string | null
   status: PoStatus
   supplier: { id: string; name: string | null }
+  /** The project this PO's cost belongs to, or null. Only a draft can change it. */
+  project: { id: string; code: string; name: string } | null
   orderedOn: string
   expectedOn: string | null
   memo: string | null
@@ -92,6 +97,9 @@ interface Row {
   number: string | null
   status: PoStatus
   supplier_id: string
+  project_id: string | null
+  project_code: string | null
+  project_name: string | null
   ordered_on: string
   expected_on: string | null
   memo: string | null
@@ -128,14 +136,14 @@ const RECEIVE_WHERE: Record<ReceivingState, string> = {
   received: `${RECEIVED_N} >= ${ORDERED_N}`,
 }
 
-const SELECT = `SELECT p.id, p.number::text AS number, p.status, p.supplier_id,
+const SELECT = `SELECT p.id, p.number::text AS number, p.status, p.supplier_id, p.project_id, pr.code AS project_code, pr.name AS project_name,
                        to_char(p.ordered_on, 'YYYY-MM-DD') AS ordered_on, to_char(p.expected_on, 'YYYY-MM-DD') AS expected_on, p.memo,
                        (SELECT count(*)::int FROM purchase_order_lines l WHERE l.purchase_order_id = p.id) AS line_count,
                        (SELECT coalesce(sum(l.line_total_minor), 0)::text FROM purchase_order_lines l WHERE l.purchase_order_id = p.id) AS total_minor,
                        ${ORDERED_N}::text AS ordered_milli, ${RECEIVED_N}::text AS received_milli,
                        p.submitted_by, p.submitted_at, p.approved_by, p.approved_at, p.reject_reason,
                        p.is_sample, p.version, p.created_by, p.created_at, p.updated_at
-                  FROM purchase_orders p JOIN accounts a ON a.id = p.supplier_id`
+                  FROM purchase_orders p JOIN accounts a ON a.id = p.supplier_id LEFT JOIN projects pr ON pr.id = p.project_id`
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null)
 
@@ -149,6 +157,7 @@ function toRecord(actor: Actor, r: Row, names: Map<string, string>): PurchaseOrd
     number: r.number,
     status: r.status,
     supplier: { id: r.supplier_id, name: names.get(r.supplier_id) ?? null },
+    project: r.project_id ? { id: r.project_id, code: r.project_code!, name: r.project_name! } : null,
     orderedOn: r.ordered_on,
     expectedOn: r.expected_on,
     memo: r.memo,
@@ -295,10 +304,11 @@ export async function createPurchaseOrder(t: Queryable, actor: Actor, input: PoC
   if (input.expectedOn && input.expectedOn < orderedOn) throw fieldError('expectedOn', 'The expected date cannot be before the order date.')
   const computed = computeLines(input.lines)
   await assertItems(t, input.lines)
+  if (input.projectId) await requireLinkableProject(t, actor, input.projectId)
   const { rows } = await t.query<{ id: string }>(
-    `INSERT INTO purchase_orders (supplier_id, request_id, request_hash, ordered_on, expected_on, memo, is_sample, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [input.supplierId, input.requestId, hash, orderedOn, input.expectedOn, input.memo, supplier.isSample, actor.userId],
+    `INSERT INTO purchase_orders (supplier_id, request_id, request_hash, ordered_on, expected_on, memo, is_sample, created_by, project_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [input.supplierId, input.requestId, hash, orderedOn, input.expectedOn, input.memo, supplier.isSample, actor.userId, input.projectId],
   )
   const id = rows[0]!.id
   await insertLines(t, id, computed)
@@ -311,6 +321,7 @@ export async function createPurchaseOrder(t: Queryable, actor: Actor, input: PoC
     changes: {
       status: [null, 'draft'],
       supplierId: [null, input.supplierId],
+      projectId: [null, input.projectId],
       orderedOn: [null, orderedOn],
       expectedOn: [null, input.expectedOn],
       memo: [null, input.memo],
@@ -341,15 +352,19 @@ export async function replacePurchaseOrder(t: Queryable, actor: Actor, id: strin
   if (input.expectedOn && input.expectedOn < input.orderedOn) throw fieldError('expectedOn', 'The expected date cannot be before the order date.')
   const computed = computeLines(input.lines)
   await assertItems(t, input.lines, new Set((before.lines ?? []).flatMap((l) => (l.itemId ? [l.itemId] : []))))
+  // An unchanged project is kept even if it has closed since. A new one must be active (read FOR SHARE after the PO lock).
+  const projectId = input.projectId === undefined ? (before.project?.id ?? null) : input.projectId
+  if (projectId && projectId !== before.project?.id) await requireLinkableProject(t, actor, projectId)
   await t.query('DELETE FROM purchase_order_lines WHERE purchase_order_id = $1', [id])
   await insertLines(t, id, computed)
-  await t.query('UPDATE purchase_orders SET ordered_on = $2, expected_on = $3, memo = $4, version = version + 1, updated_at = now() WHERE id = $1 AND version = $5', [
-    id, input.orderedOn, input.expectedOn, input.memo, input.version,
+  await t.query('UPDATE purchase_orders SET ordered_on = $2, expected_on = $3, memo = $4, project_id = $6, version = version + 1, updated_at = now() WHERE id = $1 AND version = $5', [
+    id, input.orderedOn, input.expectedOn, input.memo, input.version, projectId,
   ])
   const changes: Record<string, unknown> = {}
   if (before.orderedOn !== input.orderedOn) changes.orderedOn = [before.orderedOn, input.orderedOn]
   if (before.expectedOn !== input.expectedOn) changes.expectedOn = [before.expectedOn, input.expectedOn]
   if (before.memo !== input.memo) changes.memo = [before.memo, input.memo]
+  if ((before.project?.id ?? null) !== projectId) changes.projectId = [before.project?.id ?? null, projectId]
   changes.lines = [linesForAudit(before.lines ?? []), linesForAudit(computed)]
   changes.totalMinor = [before.totalMinor, sum(computed)]
   await audit(t, { action: 'purchase_order.updated', actorId: actor.userId, targetType: 'purchase_order', targetId: id, changes, ip })

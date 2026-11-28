@@ -10,7 +10,7 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
                                         ├─ core/accounts ── core/contacts (through accounts' functions)
                                         ├─ core/employees + departments
                                         ├─ accounting/ routes, report routes and documents (mounted under /api/accounting)
-                                        ├─ operations/ items, quotes, sales orders, purchase orders, stock and goods receiving now, then projects (/api/operations)
+                                        ├─ operations/ items, quotes, sales orders, purchase orders, stock, goods receiving and projects with document tags (/api/operations)
                                         ├─ accounting/receivables  Customer 360 money (/api/receivables) and Overview due work
                                         ├─ core/search, core/overview (read through the modules' WHERE builders)
                                         └─ core/audit  (written by every module inside its own transaction)
@@ -50,7 +50,9 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
 | `#/accounts`, `#/accounts/<id>` | Account list with CSV import, Customer 360 with deals, activities, invoices, payments received and balance |
 | `#/employees`, `#/employees/<id>`, `#/employees/departments` | Employee records, departments (HR) |
 | `#/accounting/<entity>/<tab>` | Periods, journals, documents (invoices, receipts, bills, expenses and bill payments, with approve, post, void and invoice export), chart of accounts, tax rates, posting mappings and reports (each report as a table, including receivables and payables aging) |
-| `#/operations`, `#/operations/<tab>` | Operations. Tabs follow capabilities: Items (`itemsRead`), Quotes and Orders (`salesRead` with account read), Stock (`itemsRead`), Purchasing (`purchasingRead`, with the Receiving section on an approved PO) and Suppliers (`suppliersWrite` or `purchasingRead`, with account read). A later slice adds projects. See [phase-4-design.md](phase-4-design.md) |
+| `#/operations`, `#/operations/<tab>` | Operations. Tabs follow capabilities: Items (`itemsRead`), Quotes and Orders (`salesRead` with account read), Stock (`itemsRead`), Purchasing (`purchasingRead`, with the Receiving section on an approved PO) and Suppliers (`suppliersWrite` or `purchasingRead`, with account read). Projects (`projectsRead`) shows budget against actual cost to people who can read accounting. See [phase-4-design.md](phase-4-design.md) |
 | `#/admin`, `#/admin/audit`, `#/admin/import`, `#/admin/stages` | Users and roles, audit log, CSV import, deal stages |
+
+Screens follow one rule apart from the server rule: an Accounting screen may embed exactly one operations component (`DocumentProject`, the Project row of a document), and operations screens may import only `documentsApi` from accounting. `tests/frontend-boundaries.test.ts` checks it. This is UI composition only. The server never lets accounting import operations.
 
 Below the `lg` breakpoint the sidebar becomes a header with search and a bottom tab bar.
