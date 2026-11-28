@@ -35,6 +35,9 @@ Express 5, Helmet and strict Zod schemas on PostgreSQL 15+ (PGlite for local wor
 | `accounts` | Companies: customer and/or supplier flags, owner, contact details, notes, archive, version |
 | `contacts` | People at an account, archive, version |
 | `items` | Goods and services: unique lower(SKU) including archived, unit, tracks_stock (goods only), sale price in centavos or null, reorder level in thousandths or null, PHP, archive, version, is_sample (migration 011) |
+| `operations_counters` | One row per kind (quote, sales_order, purchase_order, goods_receipt): last number given, same upsert as the document counters (migration 012) |
+| `quotes` | Account, optional deal, request id and hash (unique with creator), status draft, sent, accepted, rejected or cancelled, number (null until sent), valid until, memo, version, is_sample. Triggers: after draft only status moves, a send needs a number and a line, DELETE and TRUNCATE refused (migration 012) |
+| `quote_lines` | Line number 1 to 50, optional item, description, quantity in thousandths, unit price and line total in centavos. The database checks total times 1000 equals quantity times price, so nothing is rounded. A trigger lets lines change only while the quote is a draft (migration 012) |
 
 `employee_subtree(id)` returns everyone below an employee. Team scopes use it.
 

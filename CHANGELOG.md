@@ -9,6 +9,7 @@ Notable changes to EISSS CRM. Newest first.
 - Phase 4 design for Operations, and eleven new capabilities for items, sales, purchasing, stock, suppliers and projects. Only items and suppliers are used so far.
 - Items: goods and services with a unique SKU, a sale price and a reorder level. Operations creates, edits, archives and restores them. Sales, finance, director and leadership read them. Quantities are exact thousandths.
 - Operations page with Items and Suppliers tabs. Tabs and the menu follow capabilities.
+- Quotes: draft, send, accept, reject and cancel, with lines, a valid until date and an internal reference number given at send (shown as Quote 12). Totals are exact and a line that would need rounding is refused. A sent quote is frozen by the database. Sales reps and managers write quotes for their own or team accounts, and other readers see them within their account scope. Expired shows for a sent quote past its date.
 - Operations can add and edit supplier-only accounts and their contacts. It cannot touch customers, accounts that are both, deals or activities. A supplier-only account may be owned by operations.
 
 - Accounting ledger groundwork: legal entities, chart of accounts, periods and journal entries. The database checks balance, immutability and closed periods. (0fc9a8d)

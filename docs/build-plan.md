@@ -36,7 +36,7 @@ Binding design: [phase-4-design.md](phase-4-design.md). Receiving needs stock, s
 
 - [x] 4.1a Items: migration 011, the Phase 4 capabilities, `/api/operations/items`, the Operations page with an Items tab, and the milli quantity helper.
 - [x] 4.1b Supplier view: operations creates and edits supplier-only accounts (one SQL rule for accounts and contacts, deals and activities not widened) and a Suppliers tab.
-- [ ] 4.2a Quotes.
+- [x] 4.2a Quotes: migration 012 (counters, quotes, lines, guard triggers), `/api/operations/quotes`, and a Quotes tab with create, edit draft, send, accept, reject and cancel. Numbers are internal references given at send.
 - [ ] 4.2b Sales orders and invoicing. A sales order becomes an invoice through accounting's server functions, once.
 - [ ] 4.3a Purchase orders with approval (the creator and submitter can't approve).
 - [ ] 4.4 Stock movements and stock on hand, in quantities. Stock value waits for the costing decision.

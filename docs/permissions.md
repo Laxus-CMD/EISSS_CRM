@@ -32,7 +32,7 @@ Notes:
 
 ## Operations capabilities
 
-Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enforced on the server, and roles add up. `itemsRead`, `itemsWrite` and `suppliersWrite` are used in slices 4.1a and 4.1b. The others are reserved for later slices and no route uses them yet.
+Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enforced on the server, and roles add up. `itemsRead`, `itemsWrite` and `suppliersWrite` are used in slices 4.1a and 4.1b, and `salesRead` and `salesWrite` in slice 4.2a. The others are reserved for later slices and no route uses them yet.
 
 | Capability | Roles | What it allows | Routes |
 | --- | --- | --- | --- |
@@ -40,8 +40,8 @@ Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enfor
 | `itemsWrite` | Operations | Create, edit, archive and restore items | `POST`, `PATCH`, `/archive`, `/restore` on `/api/operations/items` |
 | `stockWrite` | Operations | Reserved: stock movements (4.4) | none yet |
 | `suppliersWrite` | Operations | Create and edit supplier-only accounts and their contacts, and archive them. Never customers or both-flag accounts | `/api/accounts` and `/api/contacts` |
-| `salesRead` | Same roles as `itemsRead` | Reserved: quotes and orders | none yet |
-| `salesWrite` | Sales rep, sales manager | Reserved: create and edit quotes and orders | none yet |
+| `salesRead` | Same roles as `itemsRead` | List and read quotes. Rows follow `accountsRead` through the quote's account (rep own, manager team, the others all). Outside the scope answers 404. Orders come in 4.2b | `GET /api/operations/quotes` and `/:id` |
+| `salesWrite` | Sales rep, sales manager | Create a draft quote, replace its lines, send, accept, reject and cancel it. The row must also be editable through `accountsWrite` (the account's owner or team), else 403 | `POST /api/operations/quotes`, `PUT /:id`, `POST /:id/send`, `/accept`, `/reject`, `/cancel` |
 | `purchasingRead` | Operations, finance staff, finance approver, leadership, director | Reserved: purchase orders. Shows the Suppliers tab read-only | none yet |
 | `purchasingWrite` | Operations | Reserved: create, submit and receive purchase orders | none yet |
 | `purchasingApprove` | Finance approver, director | Reserved: approve purchase orders (never your own) | none yet |
@@ -50,6 +50,7 @@ Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enfor
 
 Notes:
 - Items are company-wide. A role without `itemsRead` gets 403 on the whole resource, and a role without `itemsWrite` gets 403 on every write before the body is read.
+- Quotes: a role without `salesRead` gets 403 on the whole resource, and a role without `salesWrite` gets 403 on every write before the body or id is read. A writer who can see a quote but not edit its account (for example a rep who is also finance) gets 403 on writes. The record carries `canEdit`. A quote needs a customer account. No tax and no cost appear on quotes.
 - Operations manages an account only when it is supplier-only. The rule is the SQL helper `accountsManageable`, used by accounts and contacts. Deals, activities and leads still use `accountsEditable`, so operations cannot work them. The account record carries `canEdit` (as sales) and `canManage` (in the accounts module).
 - A supplier-only account may be owned by an operations user. Reading follows `accountsRead`, so a rep never sees an account owned by operations.
 
@@ -98,7 +99,9 @@ A sales rep reads no accounting screen and no accounting API. They see invoices,
 | Chart of accounts, tax rates and posting mappings add and edit | no | no | no | no | no | yes | no | no | no | no |
 | Items list and detail (`itemsRead`) | 403 | yes | yes | yes | yes | yes | yes | 403 | yes | 403 |
 | Items create, edit, archive, restore (`itemsWrite`) | 403 | no | no | no | no | no | yes | 403 | no | 403 |
-| Quotes, orders, purchasing, stock and projects | Reserved capabilities, no routes before slices 4.2 to 4.5 | | | | | | | | | |
+| Quotes list and detail (`salesRead`, rows by account scope) | 403 | own | team | all | all | all | all | 403 | all | 403 |
+| Quotes create, edit draft, send, accept, reject, cancel (`salesWrite`, own or team accounts) | 403 | own | team | no | no | no | no | 403 | no | 403 |
+| Orders, purchasing, stock and projects | Reserved capabilities, no routes before slices 4.2b to 4.5 | | | | | | | | | |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.

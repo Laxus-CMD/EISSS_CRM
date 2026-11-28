@@ -10,7 +10,7 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 ## Skipped tests
 
-21 tests in 9 files. Each block is named `on PostgreSQL` except the ledger one.
+23 tests in 10 files. Each block is named `on PostgreSQL` except the ledger one.
 
 ### Accounting
 
@@ -46,6 +46,8 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 | File | Test | What it proves |
 | --- | --- | --- |
+| `server/operations/quotes.test.ts` | gives unique gapless numbers to parallel sends | Eight parallel sends take numbers N+1 to N+8 with no duplicate and no gap, because the counter upsert is the last write |
+| | lets exactly one of a draft edit and a send of the same version win | The quote row lock and the FOR SHARE read of the parent in the line trigger serialize a line write against a send |
 | `server/operations/suppliers.test.ts` | refuses a contact added to a supplier-only account that a concurrent edit made a customer | A contact add or move takes the account row FOR SHARE, so a flag flip cannot slip through the edit check |
 
 ## Not covered by any test yet

@@ -94,7 +94,7 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/search', searchRoutes(db))
   app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db), documentsRouter(db, config))
   app.use('/api/receivables', receivablesRoutes(db, config))
-  app.use('/api/operations', operationsRoutes(db))
+  app.use('/api/operations', operationsRoutes(db, config))
   app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {
     res.json({ timeZone: config.COMPANY_TIMEZONE })

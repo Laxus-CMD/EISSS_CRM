@@ -88,10 +88,11 @@ describe('menu and tabs by capability', () => {
     expect(Boolean(screen.queryByText('Ops'))).toBe(visible)
   })
 
-  it('shows only the Items tab to a sales rep', async () => {
+  it('shows Items and Quotes but not Suppliers to a sales rep', async () => {
     api(['sales_rep'])
     render(<App />)
     await screen.findByRole('tab', { name: 'Items' })
+    expect(screen.getByRole('tab', { name: 'Quotes' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Suppliers' })).toBeNull()
     expect(await screen.findByText('FIX-001')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
