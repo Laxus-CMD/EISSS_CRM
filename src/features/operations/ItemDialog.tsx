@@ -8,8 +8,12 @@ import { Input, Label, Select, Textarea } from '@/components/ui/Field'
 import { fieldError, useVersionedSave } from '@/lib/useVersionedSave'
 import { itemsApi, type Item, type ItemFields, type ItemKind } from './api'
 
-function Err({ text }: { text?: string }) {
-  return text ? <span className="text-xs font-normal text-bad">{text}</span> : null
+function Err({ text, id }: { text?: string; id?: string }) {
+  return text ? (
+    <span id={id} className="text-xs font-normal text-bad">
+      {text}
+    </span>
+  ) : null
 }
 
 /** Add or edit an item. Edits send the version they started from. */
@@ -52,6 +56,7 @@ export function ItemDialog({ item, onClose, onSaved }: { item?: Item; onClose: (
     if (result) onSaved(result)
   }
 
+  const locked = Boolean(base?.hasMovements)
   const theirs = save.conflict?.theirs
   const err = (field: string) => fieldError(save.error, field)
 
@@ -103,8 +108,8 @@ export function ItemDialog({ item, onClose, onSaved }: { item?: Item; onClose: (
             <Err text={err('kind')} />
           </Label>
           <Label label="Unit">
-            <Input value={uom} onChange={(e) => setUom(e.target.value)} required maxLength={20} aria-invalid={err('uom') ? true : undefined} />
-            <Err text={err('uom')} />
+            <Input value={uom} onChange={(e) => setUom(e.target.value)} required maxLength={20} disabled={locked} aria-invalid={err('uom') ? true : undefined} aria-describedby={[locked ? 'item-locked-note' : '', err('uom') ? 'item-uom-err' : ''].filter(Boolean).join(' ') || undefined} />
+            <Err id="item-uom-err" text={err('uom')} />
           </Label>
           <Label label="Sale price (PHP)">
             <Input inputMode="decimal" placeholder="1,250.50" value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={local.salePrice || err('salePriceMinor') ? true : undefined} />
@@ -116,11 +121,12 @@ export function ItemDialog({ item, onClose, onSaved }: { item?: Item; onClose: (
           </Label>
         </div>
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" checked={kind === 'goods' && tracksStock} disabled={kind !== 'goods'} onChange={(e) => setTracksStock(e.target.checked)} />
+          <input type="checkbox" checked={kind === 'goods' && tracksStock} disabled={kind !== 'goods' || locked} aria-describedby={locked ? 'item-locked-note' : undefined} onChange={(e) => setTracksStock(e.target.checked)} />
           Track stock for this item
         </label>
         {kind !== 'goods' ? <p className="-mt-2 text-xs text-muted">Only goods track stock.</p> : null}
-        <Err text={err('tracksStock')} />
+        {locked ? <p id="item-locked-note" className="-mt-2 text-xs text-muted">This item has stock movements, so its unit and stock tracking can no longer change.</p> : null}
+        <Err id="item-tracks-err" text={err('tracksStock')} />
         <Label label="Description">
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} />
           <Err text={err('description')} />

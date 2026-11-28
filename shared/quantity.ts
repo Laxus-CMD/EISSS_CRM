@@ -13,11 +13,12 @@ export type ParsedMilli = { ok: true; milli: bigint | null } | { ok: false; erro
  * quantity", which is not zero. At most 3 decimals.
  */
 export function parseMilli(input: string): ParsedMilli {
-  const s = input.trim().replace(/,/g, '')
+  const s = input.trim()
   if (s === '') return { ok: true, milli: null }
-  const m = /^(\d{1,13})(?:\.(\d{1,3}))?$/.exec(s)
-  if (!m) return { ok: false, error: 'Enter a quantity like 12 or 12.5, with at most 3 decimals.' }
-  const milli = BigInt(m[1]!) * 1000n + BigInt((m[2] ?? '').padEnd(3, '0'))
+  // A comma is only a thousands separator, in groups of three before the decimal point. There is no decimal comma.
+  const m = /^(\d{1,3}(?:,\d{3})+|\d{1,13})(?:\.(\d{1,3}))?$/.exec(s)
+  if (!m) return { ok: false, error: 'Enter a quantity like 12 or 12.5, with at most 3 decimals. Use a point for decimals.' }
+  const milli = BigInt(m[1]!.replace(/,/g, '')) * 1000n + BigInt((m[2] ?? '').padEnd(3, '0'))
   if (milli > MAX_MILLI) return { ok: false, error: 'That quantity is too large.' }
   return { ok: true, milli }
 }

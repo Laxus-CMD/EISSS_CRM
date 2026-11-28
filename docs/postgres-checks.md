@@ -10,7 +10,7 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 ## Skipped tests
 
-23 tests in 10 files. Each block is named `on PostgreSQL` except the ledger one.
+28 tests in 11 files. Each block is named `on PostgreSQL` except the ledger one.
 
 ### Accounting
 
@@ -59,6 +59,16 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 | | lets exactly one of an approve and a cancel of the same PO win, and the approver is never the creator | Both lock the PO row FOR UPDATE and check the version: one 200 and one 409, repeated four times. The CHECK on the approver holds in every outcome |
 | | lets exactly one of an approve and a reject win | The same row lock: one 200 and one 409 |
 | `server/operations/suppliers.test.ts` | refuses a contact added to a supplier-only account that a concurrent edit made a customer | A contact add or move takes the account row FOR SHARE, so a flag flip cannot slip through the edit check |
+
+### Stock
+
+| File | Test | What it proves |
+| --- | --- | --- |
+| `server/operations/stock.test.ts` | never lets parallel issues drive stock below zero | Ten parallel issues of 1 unit against 5 on hand: five succeed, five get 409, on hand ends at 0. The per-item advisory lock serializes the sum and the insert |
+| | runs a receive and an adjustment over two items in opposite order without deadlock | `recordReceiptMovements` and the adjust path both take the stock lock of both items in hash order, then write in opposite order, six rounds, no deadlock error and exact totals |
+| | serializes two parallel direct inserts on the trigger lock alone | Two raw SQL issues of 600 against 1000 on hand: one succeeds, one gets Not enough stock, no service lock involved |
+| | lets a direct insert and an item edit of the unit race without deadlock | A raw insert (advisory lock, then item row FOR SHARE) and an item edit of the unit (advisory lock, then row FOR UPDATE) share one lock order: no deadlock, and an item with a movement never ends with a changed unit |
+| | lets a first movement and a tracks_stock change race to one consistent outcome | The movement insert reads the item FOR SHARE and the item update locks it, so exactly one wins and an item with a movement never ends with tracking off |
 
 ## Not covered by any test yet
 

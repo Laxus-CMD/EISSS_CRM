@@ -4,6 +4,7 @@
  */
 import { capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
 import { dueGroup, DUE_GROUPS, type DueGroup } from '@shared/due'
+import type { Item } from '@/features/operations/api'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
 
 export interface Answer { status: number; json: unknown }
@@ -258,6 +259,26 @@ export function createHandler(demo: Demo = buildDemo()) {
       const rows = demo.items.filter((i) => has([i.name, i.sku], q.get('q')) && (!q.get('kind') || i.kind === q.get('kind')) && (flag(q, 'archived') ? i.archivedAt : !i.archivedAt))
         .map((i) => ({ ...i, canEdit: caps.itemsWrite }))
       return ok({ items: page(rows, q), total: rows.length })
+    }
+    if (path === '/operations/stock' || (m = /^\/operations\/stock\/items\/([0-9a-f-]{36})\/movements$/.exec(path))) {
+      if (!caps.itemsRead) return denied
+      const rowOf = (i: Item) => {
+        const onHand = demo.stockMovements.filter((x) => x.itemId === i.id).reduce((sum, x) => sum + BigInt(x.qtyDeltaMilli), 0n)
+        return {
+          itemId: i.id, sku: i.sku, name: i.name, uom: i.uom, onHandMilli: String(onHand), reorderLevelMilli: i.reorderLevelMilli,
+          belowReorder: i.reorderLevelMilli !== null && onHand < BigInt(i.reorderLevelMilli), archived: Boolean(i.archivedAt),
+        }
+      }
+      const tracked = demo.items.filter((i) => i.tracksStock).map(rowOf).filter((r) => !r.archived || r.onHandMilli !== '0')
+      if (m) {
+        const one = tracked.find((r) => r.itemId === m![1])
+        if (!one) return missing
+        const moves = demo.stockMovements.filter((x) => x.itemId === one.itemId).sort((a, b) => b.occurredOn.localeCompare(a.occurredOn))
+        return ok({ item: one, movements: page(moves, q, 20), total: moves.length })
+      }
+      const below = q.get('belowReorder')
+      const list = tracked.filter((r) => has([r.name, r.sku], q.get('q')) && (q.get('includeZero') === 'yes' || below === 'yes' || r.onHandMilli !== '0') && (!below || (below === 'yes') === r.belowReorder))
+      return ok({ stock: page(list, q), total: list.length })
     }
     if (path === '/operations/quotes' || (m = /^\/operations\/quotes\/([0-9a-f-]{36})$/.exec(path))) {
       if (!caps.salesRead || caps.accountsRead === 'none') return denied

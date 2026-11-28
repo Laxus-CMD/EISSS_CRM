@@ -9,6 +9,11 @@ describe('parseMilli', () => {
     expect(parseMilli(' 1,250.125 ')).toEqual({ ok: true, milli: 1250125n })
     expect(parseMilli('0')).toEqual({ ok: true, milli: 0n })
   })
+  it('accepts commas only as thousands groups before the point', () => {
+    expect(parseMilli('1,234')).toEqual({ ok: true, milli: 1234000n })
+    expect(parseMilli('12,345,678.9')).toEqual({ ok: true, milli: 12345678900n })
+    for (const bad of ['12,5', '1,2345', '1,23', ',123', '1,,234', '1,234,5', '12.5,5', '1.234,5', '1234,567']) expect([bad, parseMilli(bad).ok]).toEqual([bad, false])
+  })
   it('treats empty as no quantity, not zero', () => {
     expect(parseMilli('')).toEqual({ ok: true, milli: null })
     expect(parseMilli('  ')).toEqual({ ok: true, milli: null })

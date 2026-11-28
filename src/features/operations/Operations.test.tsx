@@ -19,6 +19,7 @@ const item = (over: Record<string, unknown> = {}) => ({
   reorderLevelMilli: '12500',
   currency: 'PHP',
   isSample: false,
+  hasMovements: false,
   version: 1,
   archivedAt: null,
   createdAt: '2026-11-01T00:00:00.000Z',

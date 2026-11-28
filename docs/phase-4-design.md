@@ -65,6 +65,7 @@ server/operations/
 - Movement log only. A per-item advisory lock (`NS_STOCK`) serializes the sum and the insert, taken in hash order.
 - Negative stock is refused for tracked items (a rule, recorded as a decision). Receiving a PO line for a tracked item writes a receipt movement in the same transaction. Archived items may get issues and adjustments but cannot go on new lines.
 - No outbound against sales orders yet. Use a manual issue with a reason.
+- Built in 4.4: the insert trigger also checks the item tracks stock (FOR SHARE), the date (at most one day past the UTC date, the service checks the exact company date) and on hand (under the same advisory lock, namespace 30203, key hashtext of the item id text). `locks.ts` holds `NS_STOCK` and `lockStockItems`. `recordReceiptMovements(t, actor, lines[{itemId, qtyMilli, receiptLineId, occurredOn}], today)` needs `purchasingWrite`, validates all lines, takes the stock lock of every item in hash order, then writes. Each movement gets a random request id, and a second movement for one receipt line is 409 (checked after the lock, and a unique violation maps to 409). The single-line write is internal and throws a programming error if its item was not locked. 4.3b acceptance: item validation in the receive must not take item row locks before this call. The insert trigger takes the advisory lock before the item row.
 
 ## Projects
 
@@ -80,7 +81,7 @@ server/operations/
 2. Conversion: that row, then `createDocument` locks, then the document insert, then the link update.
 3. Receive: PO, PO lines by id, item advisory locks in hash order, movements, then the counter.
 4. Tagging: the document `FOR UPDATE`, then the project `FOR SHARE`.
-5. Stock adjust: the item advisory lock only.
+5. Stock adjust: the item advisory lock, then the item row FOR SHARE (taken by the insert trigger). An item edit that changes `tracks_stock` or `uom` takes the advisory lock first, then the row FOR UPDATE, so the order is the same.
 
 ## PostgreSQL race tests (skipped locally, listed in postgres-checks.md)
 

@@ -82,6 +82,7 @@ export function ItemsTab() {
           </Button>
         ) : null}
       </div>
+      <p className="mb-3 text-xs text-muted">Once an item has stock movements, its unit and Track stock setting are locked.</p>
       {list.state === 'loading' ? <Loading label="Loading items" /> : null}
       {list.state === 'error' ? <ErrorState message={list.error} onRetry={list.reload} /> : null}
       {list.state === 'ready' ? (

@@ -60,7 +60,7 @@ describe('every tab and detail screen', () => {
   const ID = (kind: number, n: number) => `${kind.toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
   const hashes = [
     ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
-    '#/operations/items', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers',
+    '#/operations/items', '#/operations/stock', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers',
     '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
     `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
   ]
@@ -92,6 +92,26 @@ describe('the demo', () => {
     expect(awaiting.total).toBe(2)
     session.persona = 'sales_rep'
     await expect(get('/operations/purchase-orders')).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('serves stock on hand as exact text with below reorder flags, and movements newest first', async () => {
+    type Row = { itemId: string; sku: string; onHandMilli: string; belowReorder: boolean; archived: boolean }
+    const all = await get<{ stock: Row[]; total: number }>('/operations/stock?includeZero=yes')
+    const bySku = Object.fromEntries(all.stock.map((r) => [r.sku, r]))
+    expect(bySku['SKU-1001']).toMatchObject({ onHandMilli: '35000', belowReorder: false })
+    expect(bySku['SKU-1002']).toMatchObject({ onHandMilli: '3000', belowReorder: true })
+    expect(bySku['SKU-1003']).toMatchObject({ onHandMilli: '40000', belowReorder: true })
+    expect(bySku['SKU-1004']).toMatchObject({ onHandMilli: '0', belowReorder: false })
+    expect(bySku['SKU-0999']).toBeUndefined()
+    expect((await get<{ total: number }>('/operations/stock')).total).toBe(3)
+    expect((await get<{ total: number }>('/operations/stock?includeZero=yes&belowReorder=yes')).total).toBe(2)
+    const one = await get<{ movements: { occurredOn: string }[]; total: number }>(`/operations/stock/items/${bySku['SKU-1001']!.itemId}/movements`)
+    expect(one.total).toBe(3)
+    expect(one.movements.map((m) => m.occurredOn)).toEqual([...one.movements.map((m) => m.occurredOn)].sort().reverse())
+    expect(JSON.stringify(all)).not.toMatch(/cost|price|value/i)
+    await expect(post('/operations/stock/movements', {})).rejects.toMatchObject({ status: 403, message: READ_ONLY_MESSAGE })
+    session.persona = 'employee'
+    await expect(get('/operations/stock')).rejects.toMatchObject({ status: 403 })
   })
 
   it('answers what it does not know with a 404', async () => {

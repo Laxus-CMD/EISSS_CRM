@@ -15,6 +15,8 @@ export interface Item {
   reorderLevelMilli: string | null
   currency: 'PHP'
   isSample: boolean
+  /** Stock movements exist, so the unit and stock tracking are locked. */
+  hasMovements: boolean
   version: number
   archivedAt: string | null
   createdAt: string
@@ -209,4 +211,50 @@ export const posApi = {
   move: (id: string, version: number, move: PoMove) => post<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}/${move}`, { version }),
   reject: (id: string, version: number, reason: string) => post<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}/reject`, { version, reason }),
   suppliers: (q: string) => get<{ accounts: { id: string; name: string }[] }>(`/accounts${qs({ kind: 'supplier', q, limit: 20 })}`),
+}
+
+export interface StockRow {
+  itemId: string
+  sku: string
+  name: string
+  uom: string
+  /** Thousandths of a unit, as text. */
+  onHandMilli: string
+  reorderLevelMilli: string | null
+  belowReorder: boolean
+  archived: boolean
+}
+
+export type MovementKind = 'receipt' | 'issue' | 'adjustment'
+
+export interface StockMovement {
+  id: string
+  itemId: string
+  kind: MovementKind
+  /** Signed thousandths of a unit, as text. */
+  qtyDeltaMilli: string
+  occurredOn: string
+  reason: string | null
+  createdAt: string
+}
+
+export interface MovementBody {
+  requestId: string
+  itemId: string
+  kind: 'issue' | 'adjustment'
+  direction?: 'in' | 'out'
+  qtyMilli: string
+  occurredOn: string
+  reason: string
+}
+
+export const STOCK_PAGE_SIZE = 50
+export const MOVEMENT_PAGE_SIZE = 20
+
+export const stockApi = {
+  list: (f: { q?: string; belowReorder?: 'yes' | 'no'; includeZero?: 'yes' | 'no'; offset?: number }) =>
+    get<{ stock: StockRow[]; total: number }>(`/operations/stock${qs({ ...f, limit: STOCK_PAGE_SIZE })}`),
+  movements: (itemId: string, offset = 0) =>
+    get<{ item: StockRow; movements: StockMovement[]; total: number }>(`/operations/stock/items/${itemId}/movements${qs({ offset, limit: MOVEMENT_PAGE_SIZE })}`),
+  post: (body: MovementBody) => post<{ movement: StockMovement; onHandMilli: string }>('/operations/stock/movements', body),
 }

@@ -38,7 +38,7 @@ Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enfor
 | --- | --- | --- | --- |
 | `itemsRead` | Sales rep, sales manager, director, operations, finance staff, finance approver, leadership | List and read items | `GET /api/operations/items` |
 | `itemsWrite` | Operations | Create, edit, archive and restore items | `POST`, `PATCH`, `/archive`, `/restore` on `/api/operations/items` |
-| `stockWrite` | Operations | Reserved: stock movements (4.4) | none yet |
+| `stockWrite` | Operations | Record an issue or an adjustment of a tracked item. Stock on hand and movements are read with `itemsRead`. A receipt movement has no route: receiving (4.3b) writes it with `purchasingWrite` | `GET /api/operations/stock`, `GET /stock/items/:id/movements`, `POST /stock/movements` |
 | `suppliersWrite` | Operations | Create and edit supplier-only accounts and their contacts, and archive them. Never customers or both-flag accounts | `/api/accounts` and `/api/contacts` |
 | `salesRead` | Same roles as `itemsRead` | List and read quotes. Rows follow `accountsRead` through the quote's account (rep own, manager team, the others all). Outside the scope answers 404. Orders follow the same rule through the order's account | `GET /api/operations/quotes`, `/:id`, `GET /api/operations/sales-orders` and `/:id` |
 | `salesWrite` | Sales rep, sales manager | Create a draft quote, replace its lines, send, accept, reject and cancel it. The same for orders: create a draft directly or from an accepted quote, replace its lines, confirm and cancel it. The row must also be editable through `accountsWrite` (the account's owner or team), else 403 | `POST /api/operations/quotes`, `PUT /:id`, `POST /:id/send`, `/accept`, `/reject`, `/cancel`, and `POST /api/operations/sales-orders`, `PUT /:id`, `POST /:id/confirm`, `/cancel` |
@@ -49,6 +49,7 @@ Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enfor
 | `projectsWrite` | Operations | Reserved: edit projects | none yet |
 
 Notes:
+- Stock: a role without `itemsRead` gets 403 on the whole resource. `POST /stock/movements` needs `stockWrite` and answers 403 before the body is read. Rows are not scoped. Archived items may be issued and adjusted. A service or an item that does not track stock is refused. There is no value, price or cost field anywhere in stock.
 - Items are company-wide. A role without `itemsRead` gets 403 on the whole resource, and a role without `itemsWrite` gets 403 on every write before the body is read.
 - Quotes: a role without `salesRead` gets 403 on the whole resource, and a role without `salesWrite` gets 403 on every write before the body or id is read. A writer who can see a quote but not edit its account (for example a rep who is also finance) gets 403 on writes. The record carries `canEdit`. A quote needs a customer account. No tax and no cost appear on quotes.
 - Purchase orders: a role without `purchasingRead` gets 403 on the whole resource. Write routes need `purchasingWrite` and approve and reject need `purchasingApprove`, each answered 403 before the body or id is read. Rows are not scoped (all). The record carries `canEdit` (the actor holds `purchasingWrite`) and `canDecide` (the actor holds `purchasingApprove`, the PO is submitted and the actor neither created nor submitted it). A creator or submitter who also holds `purchasingApprove` gets 403 with a clear message, in the service and again from a database CHECK. There is no value threshold: any approver may approve any amount. A supplier price on a line is an agreed price, not a cost.
@@ -109,7 +110,9 @@ A sales rep reads no accounting screen and no accounting API. They see invoices,
 | Purchase orders list and detail (`purchasingRead`, every row) | 403 | 403 | 403 | all | all | all | all | 403 | all | 403 |
 | Purchase orders create, edit draft, submit, cancel (`purchasingWrite`) | 403 | 403 | 403 | no | no | no | all | 403 | no | 403 |
 | Purchase orders approve and reject (`purchasingApprove`, never the creator or the submitter) | 403 | 403 | 403 | yes | no | yes | no | 403 | no | 403 |
-| Stock and projects | Reserved capabilities, no routes before slices 4.4 and 4.5 | | | | | | | | | |
+| Stock on hand and movements (`itemsRead`) | 403 | yes | yes | yes | yes | yes | yes | 403 | yes | 403 |
+| Stock issue and adjustment (`stockWrite`) | 403 | no | no | no | no | no | yes | 403 | no | 403 |
+| Projects | Reserved capabilities, no routes before slice 4.5 | | | | | | | | | |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.

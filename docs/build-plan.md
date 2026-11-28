@@ -39,7 +39,7 @@ Binding design: [phase-4-design.md](phase-4-design.md). Receiving needs stock, s
 - [x] 4.2a Quotes: migration 012 (counters, quotes, lines, guard triggers), `/api/operations/quotes`, and a Quotes tab with create, edit draft, send, accept, reject and cancel. Numbers are internal references given at send.
 - [x] 4.2b Sales orders and invoicing: migration 013 (orders, lines, guard triggers, one invoice link), `/api/operations/sales-orders`, an Orders tab, Create order on an accepted quote and an Invoice action for finance staff that makes one draft invoice through accounting's `createDocument` in the same transaction. Accounting gained `documentStates` and `documentIdForRequest`.
 - [x] 4.3a Purchase orders with approval: migration 014 (POs, lines, guard triggers, maker-checker CHECK), `/api/operations/purchase-orders`, a Purchasing tab with an Awaiting my approval filter. The creator and submitter cannot approve.
-- [ ] 4.4 Stock movements and stock on hand, in quantities. Stock value waits for the costing decision.
+- [x] 4.4 Stock movements and stock on hand, in quantities: migration 015 (append-only movements, item freeze trigger, negative stock refused), `/api/operations/stock`, a Stock tab, and `recordReceiptMovements` for 4.3b. Stock value waits for the costing decision.
 - [ ] 4.3b Receiving and bills. Goods received become a bill through accounting's server functions, once.
 - [ ] 4.5a Projects.
 - [ ] 4.5b Tagging bills and expenses to projects, with budget against actual cost from posted documents.

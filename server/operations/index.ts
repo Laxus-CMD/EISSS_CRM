@@ -5,6 +5,7 @@ import { orderRoutes } from './orderRoutes.ts'
 import { purchaseRoutes } from './purchaseRoutes.ts'
 import { quoteRoutes } from './quoteRoutes.ts'
 import { itemRoutes } from './routes.ts'
+import { stockRoutes } from './stockRoutes.ts'
 
 /**
  * Operations: items, quotes, sales orders and purchase orders now, then stock and projects. Mounted at
@@ -17,5 +18,6 @@ export function operationsRoutes(db: Db, config: Config): Router {
   router.use('/quotes', quoteRoutes(db, config))
   router.use('/sales-orders', orderRoutes(db, config))
   router.use('/purchase-orders', purchaseRoutes(db, config))
+  router.use('/stock', stockRoutes(db, config))
   return router
 }

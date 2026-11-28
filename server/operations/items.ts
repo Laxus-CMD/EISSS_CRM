@@ -3,6 +3,7 @@ import { forbidden, HttpError, notFound } from '../http.ts'
 import type { Actor } from '../sessions.ts'
 import { audit, diff } from '../core/audit/audit.ts'
 import { conflict, setClause } from '../core/versioned.ts'
+import { lockStockItems } from './locks.ts'
 
 /**
  * Items: goods and services. Stock rules arrive with slice 4.4. Money is whole centavos and
@@ -24,6 +25,8 @@ export interface ItemRecord {
   reorderLevelMilli: string | null
   currency: 'PHP'
   isSample: boolean
+  /** Stock movements exist, so the unit and stock tracking are locked. */
+  hasMovements: boolean
   version: number
   archivedAt: string | null
   createdAt: string
@@ -42,6 +45,7 @@ interface Row {
   sale_price_minor: string | null
   reorder_level_milli: string | null
   is_sample: boolean
+  has_movements: boolean
   version: number
   archived_at: Date | null
   created_at: Date
@@ -62,6 +66,7 @@ const toRecord = (r: Row, actor: Actor): ItemRecord => ({
   reorderLevelMilli: r.reorder_level_milli,
   currency: 'PHP',
   isSample: r.is_sample,
+  hasMovements: r.has_movements,
   version: r.version,
   archivedAt: iso(r.archived_at),
   createdAt: iso(r.created_at)!,
@@ -70,7 +75,7 @@ const toRecord = (r: Row, actor: Actor): ItemRecord => ({
 })
 
 const SELECT = `SELECT i.id, i.sku, i.name, i.description, i.kind, i.uom, i.tracks_stock, i.sale_price_minor::text AS sale_price_minor,
-                       i.reorder_level_milli::text AS reorder_level_milli, i.is_sample, i.version, i.archived_at, i.created_at, i.updated_at
+                       i.reorder_level_milli::text AS reorder_level_milli, i.is_sample, EXISTS (SELECT 1 FROM stock_movements m WHERE m.item_id = i.id) AS has_movements, i.version, i.archived_at, i.created_at, i.updated_at
                   FROM items i`
 
 export interface ItemFilter {
@@ -133,6 +138,7 @@ const COLUMNS = {
 const FIELDS = Object.keys(COLUMNS) as (keyof ItemInput)[]
 
 const fieldError = (field: string, message: string) => new HttpError(400, 'Check the highlighted fields.', { fields: { [field]: message } })
+const LOCKED = 'This item has stock movements, so its unit and stock tracking can no longer change.'
 const SKU_TAKEN = 'That SKU is already used. SKUs are unique ignoring case, and archived items keep theirs.'
 
 function assertStockRule(kind: ItemKind, tracksStock: boolean) {
@@ -170,11 +176,17 @@ export async function createItem(t: Queryable, actor: Actor, input: ItemInput, i
 
 export async function updateItem(t: Queryable, actor: Actor, id: string, version: number, patch: Partial<ItemInput>, ip?: string) {
   if (!actor.caps.itemsWrite) throw forbidden()
+  // Lock order: the item's stock lock first, then its row. A movement takes them in the same order.
+  if (patch.tracksStock !== undefined || patch.uom !== undefined) await lockStockItems(t, [id])
   const before = await getItem(t, actor, id, { lock: true })
   if (before.archivedAt) throw new HttpError(400, 'This item is archived. Restore it first.')
   if (before.version !== version) throw conflict(before, 'item')
   const merged = { kind: patch.kind ?? before.kind, tracksStock: patch.tracksStock ?? before.tracksStock }
   assertStockRule(merged.kind, merged.tracksStock)
+  if (before.hasMovements) {
+    if (patch.tracksStock !== undefined && patch.tracksStock !== before.tracksStock) throw fieldError('tracksStock', LOCKED)
+    if (patch.uom !== undefined && patch.uom !== before.uom) throw fieldError('uom', LOCKED)
+  }
   if (patch.sku !== undefined && patch.sku.toLowerCase() !== before.sku.toLowerCase()) await assertSkuFree(t, patch.sku, id)
   const changes = diff(before as unknown as ItemInput, patch, FIELDS)
   const { sql, params } = setClause(patch, COLUMNS)

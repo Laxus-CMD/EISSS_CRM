@@ -8,7 +8,7 @@ import type { Account, Contact } from '@/features/accounts/api'
 import type { AuditEvent, UserRecord } from '@/features/admin/api'
 import type { Activity, ActivityKind, Deal, Lead, Stage } from '@/features/crm/api'
 import type { Department, Employee } from '@/features/employees/api'
-import type { Item, PoStatus, PurchaseOrder, Quote, QuoteLine, QuoteStatus, SalesOrder } from '@/features/operations/api'
+import type { Item, PoStatus, PurchaseOrder, Quote, QuoteLine, QuoteStatus, SalesOrder, StockMovement } from '@/features/operations/api'
 import type { Role } from '@shared/access'
 import type { ChartAccount, Classification, Mapping, TaxRate } from '@/features/accounting/Config'
 import type { DocumentDetail } from '@/features/accounting/documentsApi'
@@ -23,7 +23,7 @@ export const addDays = (date: string, n: number): string => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
-const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21 }
+const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21, stock: 22 }
 /** A UUID-shaped id, because the router only reads ids of that shape. */
 const uid = (kind: keyof typeof KIND, n: number) => `${KIND[kind].toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -51,6 +51,7 @@ export interface Demo {
   journals: Journal[]
   documents: DemoDoc[]
   items: Item[]
+  stockMovements: StockMovement[]
   quotes: Quote[]
   orders: SalesOrder[]
   purchaseOrders: PurchaseOrder[]
@@ -146,6 +147,14 @@ const ITEMS: { sku: string; name: string; kind: Item['kind']; uom: string; track
   { sku: 'SRV-2003', name: 'Maintenance plan', kind: 'service', uom: 'month', track: false, price: 500000, reorder: null },
   { sku: 'SKU-1006', name: 'Linen towel set', kind: 'goods', uom: 'set', track: false, price: 38000, reorder: null },
   { sku: 'SKU-0999', name: 'Retired carton box', kind: 'goods', uom: 'box', track: true, price: 9000, reorder: null, archived: true },
+]
+/** Stock movements per tracked item: item number, kind, signed thousandths, days ago, reason. Item 4 ends at zero, item 10 is archived and empty. */
+const STOCK: [item: number, kind: StockMovement['kind'], milli: number, ago: number, reason: string | null][] = [
+  [1, 'adjustment', 30000, 90, 'Opening count'], [1, 'receipt', 20000, 60, null], [1, 'issue', -15000, 20, 'Job 12 install'],
+  [2, 'adjustment', 8000, 90, 'Opening count'], [2, 'issue', -5000, 30, 'Showroom floor'],
+  [3, 'adjustment', 100000, 80, 'Opening count'], [3, 'issue', -60000, 25, 'Packing line'],
+  [4, 'adjustment', 12000, 70, 'Opening count'], [4, 'issue', -12000, 10, 'Moved to branch'],
+  [10, 'adjustment', 500, 200, 'Opening count'], [10, 'adjustment', -500, 150, 'Written off'],
 ]
 const QUOTES: { number: string | null; status: QuoteStatus; account: number; deal: number | null; valid: number; memo: string; lines: [item: number, qtyUnits: number][] }[] = [
   { number: null, status: 'draft', account: 3, deal: 3, valid: 30, memo: 'Draft for the new store', lines: [[2, 2], [6, 8]] },
@@ -363,7 +372,10 @@ export function buildDemo(now: Date = new Date()): Demo {
 
   const items: Item[] = ITEMS.map((it, i) => ({
     id: uid('item', i + 1), sku: it.sku, name: it.name, description: null, kind: it.kind, uom: it.uom, tracksStock: it.track, salePriceMinor: it.price,
-    reorderLevelMilli: it.reorder, currency: 'PHP', isSample: true, version: 1, archivedAt: it.archived ? at(40) : null, createdAt: at(250), updatedAt: at(30), canEdit: true,
+    reorderLevelMilli: it.reorder, currency: 'PHP', isSample: true, hasMovements: STOCK.some((m) => m[0] === i + 1), version: 1, archivedAt: it.archived ? at(40) : null, createdAt: at(250), updatedAt: at(30), canEdit: true,
+  }))
+  const stockMovements: StockMovement[] = STOCK.map(([itemNo, kind, milli, days, reason], i) => ({
+    id: uid('stock', i + 1), itemId: uid('item', itemNo), kind, qtyDeltaMilli: String(milli), occurredOn: addDays(today, -days), reason, createdAt: at(days),
   }))
   const quotes: Quote[] = QUOTES.map((q, i) => {
     const lines: QuoteLine[] = q.lines.map(([itemNo, units], n) => {
@@ -448,5 +460,5 @@ export function buildDemo(now: Date = new Date()): Demo {
     changes: changes as Record<string, unknown>, ip: '203.0.113.7', actorId: uid('user', i % 2 ? 4 : 20), actorName: i % 2 ? 'Ben Cruz' : 'Sam Admin', actorEmail: i % 2 ? 'ben.cruz@demo.example' : 'sam.admin@demo.example',
   }))
 
-  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, quotes, orders, purchaseOrders, audit }
+  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, stockMovements, quotes, orders, purchaseOrders, audit }
 }
