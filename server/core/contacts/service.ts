@@ -1,9 +1,9 @@
 import { unlinkMovedActivities } from '../activities/service.ts'
-import { accountsEditable, accountsVisible, Params } from '../../access/scope.ts'
+import { accountsManageable, accountsVisible, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
 import type { Actor } from '../../sessions.ts'
-import { requireEditableAccount } from '../accounts/service.ts'
+import { requireManageableAccount } from '../accounts/service.ts'
 import { audit } from '../audit/audit.ts'
 import { conflict, setClause } from '../versioned.ts'
 
@@ -63,7 +63,7 @@ const toRecord = (r: Row): ContactRecord => ({
 const select = (actor: Actor, p: Params) => `
   SELECT c.id, c.account_id, a.name AS account_name, a.archived_at IS NOT NULL AS account_archived,
          c.full_name, c.job_title, c.email, c.phone, c.is_sample, c.version, c.archived_at, c.created_at, c.updated_at,
-         (${accountsEditable(actor, p)}) AS can_edit
+         (${accountsManageable(actor, p)}) AS can_edit
     FROM contacts c JOIN accounts a ON a.id = c.account_id`
 
 export interface ContactFilter {
@@ -129,8 +129,19 @@ function changedFields(before: ContactRecord | null, patch: Partial<ContactInput
   return out
 }
 
+/**
+ * Locks accounts FOR SHARE, in id order, so a concurrent flag flip or archive waits for this
+ * transaction (or this one waits for it) and the edit check below sees the committed row.
+ */
+async function lockAccounts(t: Queryable, ids: (string | undefined)[]) {
+  for (const id of [...new Set(ids.filter((x): x is string => Boolean(x)))].sort()) {
+    await t.query('SELECT 1 FROM accounts WHERE id = $1 FOR SHARE', [id])
+  }
+}
+
 async function openAccount(t: Queryable, actor: Actor, accountId: string) {
-  const account = await requireEditableAccount(t, actor, accountId)
+  await lockAccounts(t, [accountId])
+  const account = await requireManageableAccount(t, actor, accountId)
   if (account.archivedAt) {
     throw new HttpError(400, 'Check the highlighted fields.', { fields: { accountId: 'That account is archived. Restore it first.' } })
   }
@@ -157,6 +168,8 @@ export async function insertContact(t: Queryable, actor: Actor, input: ContactIn
 }
 
 export async function updateContact(t: Queryable, actor: Actor, id: string, version: number, patch: Partial<ContactInput>, ip?: string) {
+  const { rows: current } = await t.query<{ account_id: string }>('SELECT account_id FROM contacts WHERE id = $1', [id])
+  await lockAccounts(t, [current[0]?.account_id, patch.accountId])
   const before = await getContact(t, actor, id)
   if (!before.canEdit) throw forbidden()
   // Moving needs edit rights on the new account too, and it must be open.
@@ -173,6 +186,8 @@ export async function updateContact(t: Queryable, actor: Actor, id: string, vers
 }
 
 export async function setContactArchived(t: Queryable, actor: Actor, id: string, version: number, archived: boolean, ip?: string) {
+  const { rows: current } = await t.query<{ account_id: string }>('SELECT account_id FROM contacts WHERE id = $1', [id])
+  await lockAccounts(t, [current[0]?.account_id])
   const before = await getContact(t, actor, id)
   if (!before.canEdit) throw forbidden()
   if (Boolean(before.archivedAt) === archived) {

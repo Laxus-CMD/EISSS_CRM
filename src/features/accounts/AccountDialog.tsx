@@ -23,16 +23,37 @@ function Err({ id, text }: { id: string; text?: string }) {
  * Add or edit an account. Edits send the version they started from. Fields the person cannot
  * change are shown but locked; the API refuses them anyway.
  */
-export function AccountDialog({ account, onClose, onSaved }: { account?: Account; onClose: () => void; onSaved: (a: Account) => void }) {
+/** Only the fields that differ from the saved account, so a save never rewrites what was not touched. */
+function changed(base: Account, f: AccountFields): Partial<AccountFields> {
+  const out: Partial<AccountFields> = {}
+  if (f.name !== base.name) out.name = f.name
+  if (f.isCustomer !== base.isCustomer || f.isSupplier !== base.isSupplier) Object.assign(out, { isCustomer: f.isCustomer, isSupplier: f.isSupplier })
+  for (const k of ['phone', 'email', 'website', 'notes'] as const) if ((f[k] ?? '') !== (base[k] ?? '')) out[k] = f[k]
+  return out
+}
+
+export function AccountDialog({
+  account,
+  onClose,
+  onSaved,
+  forceKind,
+}: {
+  account?: Account
+  onClose: () => void
+  onSaved: (a: Account) => void
+  /** Operations adds suppliers only, so a new account is a supplier and the type is hidden. On edit the type is shown, unless the person can manage the account only as a supplier. */
+  forceKind?: 'supplier'
+}) {
   const me = useMe()
   const editing = Boolean(account)
-  const canEdit = !account || account.canEdit
+  const canEdit = !account || account.canManage
+  const hideKind = Boolean(forceKind) && (!account || !account.canEdit)
   const canReassign = account ? account.canReassign : (me?.caps.accountsWrite ?? 'none') === 'team' || me?.caps.accountsWrite === 'all'
-  const owners = useLoad(() => (canReassign ? accountsApi.owners() : Promise.resolve({ owners: [] })), `owners:${canReassign}`)
+  const owners = useLoad(() => (canReassign ? accountsApi.owners(forceKind ? 'supplier' : 'sales') : Promise.resolve({ owners: [] })), `owners:${canReassign}:${forceKind ?? ''}`)
 
   const [base, setBase] = useState<Account | undefined>(account)
   const [name, setName] = useState(account?.name ?? '')
-  const [kind, setKind] = useState<Kind>(account ? kindOf(account) : 'customer')
+  const [kind, setKind] = useState<Kind>(account ? kindOf(account) : (forceKind ?? 'customer'))
   const [ownerId, setOwnerId] = useState(account?.owner.id ?? me?.user.id ?? '')
   const [phone, setPhone] = useState(account?.phone ?? '')
   const [email, setEmail] = useState(account?.email ?? '')
@@ -56,8 +77,9 @@ export function AccountDialog({ account, onClose, onSaved }: { account?: Account
     if (!base) {
       result = await save.run(async () => (await accountsApi.create({ ...fields(), ...(canReassign && ownerId ? { ownerId } : {}) })).account)
     } else {
-      const body: Partial<AccountFields> = canEdit ? fields() : {}
+      const body: Partial<AccountFields> = canEdit ? changed(base, fields()) : {}
       if (canReassign && ownerId && ownerId !== base.owner.id) body.ownerId = ownerId
+      if (Object.keys(body).length === 0) return onClose()
       // After a conflict the base moves to the newer version, so saving again goes over it on purpose.
       result = await save.run(async () => (await accountsApi.update(base.id, base.version, body)).account, setBase)
     }
@@ -68,7 +90,7 @@ export function AccountDialog({ account, onClose, onSaved }: { account?: Account
   const currentOwnerMissing = account && !ownerOptions.some((o) => o.id === account.owner.id)
 
   return (
-    <Dialog title={editing ? `Edit ${account!.name}` : 'Add account'} onClose={onClose} wide>
+    <Dialog title={editing ? `Edit ${account!.name}` : forceKind ? 'Add supplier' : 'Add account'} onClose={onClose} wide>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {save.conflict ? (
           <ConflictNote
@@ -97,6 +119,7 @@ export function AccountDialog({ account, onClose, onSaved }: { account?: Account
             <Input value={name} onChange={(e) => setName(e.target.value)} required aria-invalid={fieldError(save.error, 'name') ? true : undefined} aria-describedby="acc-name-err" />
             <Err id="acc-name-err" text={fieldError(save.error, 'name')} />
           </Label>
+          {hideKind ? null : (
           <Label label="Type">
             <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
               <option value="customer">Customer</option>
@@ -105,6 +128,7 @@ export function AccountDialog({ account, onClose, onSaved }: { account?: Account
             </Select>
             <Err id="acc-kind-err" text={fieldError(save.error, 'isCustomer')} />
           </Label>
+          )}
           <div className="grid gap-4 sm:grid-cols-3">
             <Label label="Phone">
               <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-invalid={fieldError(save.error, 'phone') ? true : undefined} />
@@ -145,7 +169,7 @@ export function AccountDialog({ account, onClose, onSaved }: { account?: Account
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={save.busy}>
-            {save.busy ? 'Saving…' : editing ? 'Save changes' : 'Add account'}
+            {save.busy ? 'Saving…' : editing ? 'Save changes' : forceKind ? 'Add supplier' : 'Add account'}
           </Button>
         </div>
       </form>

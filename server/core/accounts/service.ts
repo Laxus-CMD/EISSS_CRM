@@ -1,5 +1,5 @@
 import type { Scope } from '../../../shared/access.ts'
-import { accountsEditable, accountsVisible, ownerIn, Params } from '../../access/scope.ts'
+import { accountsEditable, accountsManageable, accountsVisible, ownerIn, Params } from '../../access/scope.ts'
 import type { Queryable } from '../../db.ts'
 import { forbidden, HttpError, notFound } from '../../http.ts'
 import type { Actor } from '../../sessions.ts'
@@ -29,7 +29,10 @@ export interface AccountRecord {
   /** Open (not archived) contacts. */
   contactCount: number
   /** What this actor may do with it, worked out by the same rules the API enforces. */
+  /** Edit as sales: the rule deals, activities and leads use. Never true for supplier-only work by operations. */
   canEdit: boolean
+  /** Edit, archive and restore in the accounts module, with contacts. Adds supplier-only accounts for suppliersWrite. */
+  canManage: boolean
   canReassign: boolean
 }
 
@@ -52,6 +55,7 @@ interface Row {
   updated_at: Date
   contact_count: number
   can_edit: boolean
+  can_manage: boolean
   can_reassign: boolean
 }
 
@@ -74,6 +78,7 @@ const toRecord = (r: Row): AccountRecord => ({
   updatedAt: iso(r.updated_at)!,
   contactCount: r.contact_count,
   canEdit: r.can_edit,
+  canManage: r.can_manage,
   canReassign: r.can_reassign,
 })
 
@@ -83,6 +88,7 @@ function selectAccounts(actor: Actor, p: Params): string {
                  a.phone, a.email, a.website, a.notes, a.is_sample, a.version, a.archived_at, a.created_at, a.updated_at,
                  (SELECT count(*)::int FROM contacts c WHERE c.account_id = a.id AND c.archived_at IS NULL) AS contact_count,
                  (${accountsEditable(actor, p)}) AS can_edit,
+                 (${accountsManageable(actor, p)}) AS can_manage,
                  (${ownerIn(actor.caps.accountsReassign, actor, p, 'a.owner_id')}) AS can_reassign
             FROM accounts a JOIN users o ON o.id = a.owner_id`
 }
@@ -145,6 +151,13 @@ export async function requireEditableAccount(t: Queryable, actor: Actor, id: str
   return a
 }
 
+/** For contacts: the account, only if the actor may manage it (sales edit rights, or suppliersWrite on a supplier-only account). */
+export async function requireManageableAccount(t: Queryable, actor: Actor, id: string): Promise<AccountRecord> {
+  const a = await getAccount(t, actor, id)
+  if (!a.canManage) throw forbidden()
+  return a
+}
+
 /**
  * For accounting: the account a document is for, if the actor may see it (404 otherwise), it is
  * open and it is the right side (a customer for invoices and receipts, a supplier for the rest).
@@ -182,18 +195,28 @@ export async function accountIdsInScope(t: Queryable, actor: Actor): Promise<str
   return rows.map((r) => r.id)
 }
 
-/** Owners must be active users who work accounts. */
+/** Owners must be active users who work accounts. A supplier-only account may also be owned by operations. */
 const OWNER_ROLES = ['sales_rep', 'sales_manager', 'director']
+async function ownerHoldsRole(t: Queryable, userId: string, roles: string[]): Promise<boolean> {
+  const { rows } = await t.query(
+    'SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.key = ANY($2::text[])',
+    [userId, roles],
+  )
+  return rows.length > 0
+}
+
+export type OwnerKind = 'sales' | 'supplier'
+const ownerRoles = (kind: OwnerKind) => (kind === 'supplier' ? [...OWNER_ROLES, 'operations'] : OWNER_ROLES)
 
 /** Who this actor may make the owner of an account: within their reassign or write scope. */
-export async function ownerCandidates(t: Queryable, actor: Actor) {
+export async function ownerCandidates(t: Queryable, actor: Actor, kind: OwnerKind = 'sales') {
   const scope = actor.caps.accountsReassign !== 'none' ? actor.caps.accountsReassign : actor.caps.accountsWrite
   if (scope === 'none') return []
   const p = new Params()
   const { rows } = await t.query<{ id: string; name: string; email: string }>(
     `SELECT u.id, u.name, u.email FROM users u
       WHERE u.is_active
-        AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.key = ANY(${p.add(OWNER_ROLES)}::text[]))
+        AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.key = ANY(${p.add(ownerRoles(kind))}::text[]))
         AND ${ownerIn(scope, actor, p, 'u.id')}
       ORDER BY lower(u.name), u.id`,
     p.values,
@@ -201,12 +224,12 @@ export async function ownerCandidates(t: Queryable, actor: Actor) {
   return rows
 }
 
-export async function assertOwnerAllowed(t: Queryable, actor: Actor, ownerId: string, scope: Scope) {
+export async function assertOwnerAllowed(t: Queryable, actor: Actor, ownerId: string, scope: Scope, kind: OwnerKind = 'sales') {
   const p = new Params([ownerId])
   const { rows } = await t.query<{ ok: boolean }>(
     `SELECT (${ownerIn(scope, actor, p, 'u.id')}) AS ok FROM users u
       WHERE u.id = $1 AND u.is_active
-        AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.key = ANY(${p.add(OWNER_ROLES)}::text[]))`,
+        AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.key = ANY(${p.add(ownerRoles(kind))}::text[]))`,
     p.values,
   )
   if (!rows[0]) throw new HttpError(400, 'Check the highlighted fields.', { fields: { ownerId: 'Pick an active person who works accounts.' } })
@@ -223,6 +246,8 @@ export interface AccountInput {
   website: string | null
   notes: string | null
 }
+
+const isSupplierOnly = (a: { isCustomer: boolean; isSupplier: boolean }) => a.isSupplier && !a.isCustomer
 
 const COLUMNS = {
   name: 'name',
@@ -246,7 +271,13 @@ function auditChanges(before: AccountRecord, patch: Partial<AccountInput>) {
 export async function createAccount(t: Queryable, actor: Actor, input: AccountInput, ip?: string): Promise<AccountRecord> {
   // A rep's write scope is "own", so their new accounts are always their own. Managers may pick
   // anyone in their team.
-  const id = await insertAccount(t, actor, input, actor.caps.accountsWrite, ip)
+  // Operations has no sales write scope, so it may only add supplier-only accounts it owns.
+  let scope = actor.caps.accountsWrite
+  if (scope === 'none' && actor.caps.suppliersWrite) {
+    if (!isSupplierOnly(input)) throw new HttpError(403, 'Operations can only add supplier accounts.', { fields: { isCustomer: 'Operations can only add suppliers.' } })
+    scope = 'own'
+  }
+  const id = await insertAccount(t, actor, input, scope, ip)
   return getAccount(t, actor, id)
 }
 
@@ -258,7 +289,7 @@ export async function createAccount(t: Queryable, actor: Actor, input: AccountIn
 export async function insertAccount(t: Queryable, actor: Actor, input: AccountInput, scope: Scope, ip?: string, source?: 'import'): Promise<string> {
   if (scope === 'none') throw forbidden()
   const ownerId = input.ownerId ?? actor.userId
-  await assertOwnerAllowed(t, actor, ownerId, scope)
+  await assertOwnerAllowed(t, actor, ownerId, scope, isSupplierOnly(input) ? 'supplier' : 'sales')
   const { rows } = await t.query<{ id: string }>(
     `INSERT INTO accounts (name, is_customer, is_supplier, owner_id, phone, email, website, notes, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
@@ -281,14 +312,23 @@ export async function updateAccount(t: Queryable, actor: Actor, id: string, vers
   const { ownerId, ...fields } = patch
   const changingOwner = ownerId !== undefined && ownerId !== before.owner.id
   const changingFields = Object.values(fields).some((v) => v !== undefined)
-  if (changingFields && !before.canEdit) throw forbidden()
-  if (changingOwner) {
-    if (!before.canReassign) throw new HttpError(403, 'Your roles do not allow giving this account to someone else.')
-    await assertOwnerAllowed(t, actor, ownerId, actor.caps.accountsReassign)
-  }
+  if (changingFields && !before.canManage) throw forbidden()
   const merged = { isCustomer: before.isCustomer, isSupplier: before.isSupplier, ...fields }
   if (!merged.isCustomer && !merged.isSupplier) {
     throw new HttpError(400, 'Check the highlighted fields.', { fields: { isCustomer: 'An account is a customer, a supplier or both.' } })
+  }
+  // Someone who can manage this account only through suppliersWrite keeps it supplier-only.
+  if (changingFields && !before.canEdit && !isSupplierOnly(merged)) {
+    throw new HttpError(403, 'Operations can only keep supplier accounts. Customers belong to sales.', { fields: { isCustomer: 'Operations cannot add the customer flag.' } })
+  }
+  // The owner rule follows the account as it will be, not as it was.
+  const kind: OwnerKind = isSupplierOnly(merged) ? 'supplier' : 'sales'
+  if (changingOwner) {
+    if (!before.canReassign) throw new HttpError(403, 'Your roles do not allow giving this account to someone else.')
+    await assertOwnerAllowed(t, actor, ownerId, actor.caps.accountsReassign, kind)
+  } else if (kind === 'sales' && isSupplierOnly(before) && !(await ownerHoldsRole(t, before.owner.id, OWNER_ROLES))) {
+    // A supplier-only account owned by operations cannot become a customer account without a sales owner.
+    throw new HttpError(400, 'Check the highlighted fields.', { fields: { ownerId: 'Give this account to a sales owner when it becomes a customer.' } })
   }
   const { sql, params } = setClause({ ...fields, ...(changingOwner ? { ownerId } : {}) }, COLUMNS)
   const { rows } = await t.query(`UPDATE accounts SET ${sql} WHERE id = $1 AND version = $2 RETURNING id`, [id, version, ...params])
@@ -307,7 +347,7 @@ export async function updateAccount(t: Queryable, actor: Actor, id: string, vers
 /** Archive hides an account from lists and search. Restore brings it back. Both are versioned. */
 export async function setArchived(t: Queryable, actor: Actor, id: string, version: number, archived: boolean, ip?: string) {
   const before = await getAccount(t, actor, id)
-  if (!before.canEdit) throw forbidden()
+  if (!before.canManage) throw forbidden()
   if (Boolean(before.archivedAt) === archived) {
     if (before.version !== version) throw conflict(before, 'account')
     return before

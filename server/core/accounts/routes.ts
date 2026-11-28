@@ -77,7 +77,8 @@ export function accountRoutes(db: Db): Router {
   })
 
   router.get('/owners', async (req, res) => {
-    res.json({ owners: await ownerCandidates(db, actorOf(req)) })
+    const { kind } = parse(z.object({ kind: z.enum(['sales', 'supplier']).default('sales') }), req.query)
+    res.json({ owners: await ownerCandidates(db, actorOf(req), kind) })
   })
 
   router.post('/', async (req, res) => {

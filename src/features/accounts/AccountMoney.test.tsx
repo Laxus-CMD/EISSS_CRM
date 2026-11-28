@@ -11,7 +11,7 @@ const ENTITY = '33333333-3333-4333-8333-333333333333'
 const account = {
   id: ID, name: 'Bluefin Marine Supply', isCustomer: true, isSupplier: false, owner: { id: 'u1', name: 'Sample Sales Rep', isActive: true },
   phone: null, email: null, website: null, notes: null, isSample: true, version: 2, archivedAt: null,
-  createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', contactCount: 0, canEdit: true, canReassign: false,
+  createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', contactCount: 0, canEdit: true, canManage: true, canReassign: false,
 }
 const invoice = (over: Record<string, unknown> = {}) => ({
   id: 'i1', entityId: ENTITY, isSample: true, number: '1', entryOn: '2026-11-01', dueOn: '2026-11-10', totalMinor: '100000', outstandingMinor: '60000',

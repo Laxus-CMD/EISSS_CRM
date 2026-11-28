@@ -45,6 +45,18 @@ export const accountsVisible = (actor: Actor, p: Params, a = 'a') => ownerIn(act
 /** Accounts the actor may edit, archive and restore, with their contacts. */
 export const accountsEditable = (actor: Actor, p: Params, a = 'a') => ownerIn(actor.caps.accountsWrite, actor, p, `${a}.owner_id`)
 
+/** Supplier-only accounts: the supplier flag set and the customer flag not set. */
+export const supplierOnly = (a = 'a') => `(${a}.is_supplier AND NOT ${a}.is_customer)`
+
+/**
+ * Accounts the actor may manage in the accounts module (edit, archive, restore, and their
+ * contacts): what they may edit as sales, plus supplier-only accounts for `suppliersWrite`. This is
+ * the one edit rule for accounts and contacts. Deals, activities and leads keep
+ * `accountsEditable`, so operations never gains a way to work deals on a supplier.
+ */
+export const accountsManageable = (actor: Actor, p: Params, a = 'a') =>
+  actor.caps.suppliersWrite ? `(${accountsEditable(actor, p, a)} OR ${supplierOnly(a)})` : accountsEditable(actor, p, a)
+
 /** Employee records the actor may see. */
 export function employeesVisible(actor: Actor, p: Params, e = 'e'): string {
   switch (actor.caps.employeesRead) {

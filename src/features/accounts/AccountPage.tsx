@@ -58,7 +58,7 @@ function Contacts({ account }: { account: Account }) {
         title="Contacts"
         meta={list.state === 'ready' ? `${list.data.total} open` : undefined}
         actions={
-          account.canEdit && !account.archivedAt ? (
+          account.canManage && !account.archivedAt ? (
             <Button size="sm" onClick={() => setEditing('new')}>
               <Plus className="size-3.5" aria-hidden="true" />
               Add contact
@@ -70,7 +70,7 @@ function Contacts({ account }: { account: Account }) {
       {list.state === 'error' ? <ErrorState message={list.error} onRetry={list.reload} /> : null}
       {list.state === 'ready' ? (
         list.data.contacts.length === 0 ? (
-          <EmptyState title="No contacts yet">{account.canEdit && !account.archivedAt ? 'Add the people you deal with here.' : null}</EmptyState>
+          <EmptyState title="No contacts yet">{account.canManage && !account.archivedAt ? 'Add the people you deal with here.' : null}</EmptyState>
         ) : (
           <ul className="m-0 grid list-none gap-px p-0">
             {list.data.contacts.map((c) => (
@@ -173,13 +173,13 @@ export default function AccountPage({ id }: { id: string }) {
         }
         actions={
           <>
-            {a.canEdit || a.canReassign ? (
+            {a.canManage || a.canReassign ? (
               <Button onClick={() => setEditing(true)}>
                 <Pencil className="size-4" aria-hidden="true" />
-                {a.canEdit ? 'Edit' : 'Change owner'}
+                {a.canManage ? 'Edit' : 'Change owner'}
               </Button>
             ) : null}
-            {a.canEdit ? (
+            {a.canManage ? (
               <Button variant={a.archivedAt ? 'primary' : 'danger'} onClick={() => void toggleArchive()}>
                 {a.archivedAt ? <RotateCcw className="size-4" aria-hidden="true" /> : <Archive className="size-4" aria-hidden="true" />}
                 {a.archivedAt ? 'Restore' : 'Archive'}

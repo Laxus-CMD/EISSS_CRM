@@ -34,6 +34,7 @@ Express 5, Helmet and strict Zod schemas on PostgreSQL 15+ (PGlite for local wor
 | `employees` | Name, work email, department, job title, manager, status, linked login. A trigger refuses manager loops |
 | `accounts` | Companies: customer and/or supplier flags, owner, contact details, notes, archive, version |
 | `contacts` | People at an account, archive, version |
+| `items` | Goods and services: unique lower(SKU) including archived, unit, tracks_stock (goods only), sale price in centavos or null, reorder level in thousandths or null, PHP, archive, version, is_sample (migration 011) |
 
 `employee_subtree(id)` returns everyone below an employee. Team scopes use it.
 

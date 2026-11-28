@@ -1,5 +1,5 @@
-import type { Capabilities } from '@shared/access'
-import { BookOpen, Briefcase, Columns3, House, ShieldCheck, Target, Users } from 'lucide-react'
+import { canSeeOperations, type Capabilities } from '@shared/access'
+import { BookOpen, Briefcase, Columns3, House, Package, ShieldCheck, Target, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
 import OverviewPage from '@/app/OverviewPage'
@@ -15,6 +15,7 @@ import LoginPage from '@/features/auth/LoginPage'
 import LeadsPage from '@/features/crm/LeadsPage'
 import PipelinePage from '@/features/crm/PipelinePage'
 import EmployeesPage from '@/features/employees/EmployeesPage'
+import OperationsPage from '@/features/operations/OperationsPage'
 import { useRoute, type Page, type Route } from '@/lib/route'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useApplyTheme } from '@/store/useThemeStore'
@@ -32,6 +33,7 @@ const PAGE_DEFS: PageDef[] = [
   { page: 'accounts', label: 'Accounts', short: 'Accounts', icon: Briefcase, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <AccountsPage route={r} /> },
   { page: 'employees', label: 'Employees', short: 'People', icon: Users, group: 'workspace', allowed: () => true, render: (r) => <EmployeesPage route={r} /> },
   { page: 'accounting', label: 'Accounting', short: 'Books', icon: BookOpen, group: 'workspace', allowed: (c) => c.accountingRead, render: (r) => <AccountingPage route={r} /> },
+  { page: 'operations', label: 'Operations', short: 'Ops', icon: Package, group: 'workspace', allowed: canSeeOperations, render: (r) => <OperationsPage route={r} /> },
   { page: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, group: 'system', allowed: (c) => c.usersAdmin, render: (r) => <AdminPage route={r} /> },
 ]
 

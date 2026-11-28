@@ -10,7 +10,7 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 ## Skipped tests
 
-20 tests in 8 files. Each block is named `on PostgreSQL` except the ledger one.
+21 tests in 9 files. Each block is named `on PostgreSQL` except the ledger one.
 
 ### Accounting
 
@@ -41,6 +41,12 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 | | converts once under truly parallel requests | A lead converts once |
 | `server/core/employees/employees.test.ts` | never lets two opposite manager changes at once build a loop | The advisory lock on manager changes works under contention |
 | `server/core/users/users.test.ts` | lets only one of many truly parallel saves from the same version through | Version check holds for users |
+
+### Operations
+
+| File | Test | What it proves |
+| --- | --- | --- |
+| `server/operations/suppliers.test.ts` | refuses a contact added to a supplier-only account that a concurrent edit made a customer | A contact add or move takes the account row FOR SHARE, so a flag flip cannot slip through the edit check |
 
 ## Not covered by any test yet
 

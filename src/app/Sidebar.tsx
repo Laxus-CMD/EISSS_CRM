@@ -42,7 +42,7 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
 
       {search}
 
-      <nav aria-label="Main menu" className="side max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:border-t max-lg:border-line max-lg:pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Main menu" className="side max-lg:fixed max-lg:flex max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:border-t max-lg:border-line max-lg:pb-[env(safe-area-inset-bottom)]">
         {GROUPS.map((g) => {
           const items = menu.filter((m) => m.group === g.id)
           if (!items.length) return null
@@ -53,14 +53,14 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
                 {items.map(({ page: p, label, short, icon: Icon }) => {
                   const active = page === p
                   return (
-                    <li key={p} className="max-lg:flex-1">
+                    <li key={p} className="max-lg:min-w-0 max-lg:flex-1">
                       <a
                         href={routeHref({ page: p })}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
                           'flex items-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2',
                           // Tab bar
-                          'max-lg:h-[56px] max-lg:flex-col max-lg:justify-center max-lg:gap-1 max-lg:rounded-none max-lg:text-[10px] max-lg:font-medium',
+                          'max-lg:h-[56px] max-lg:px-0.5 max-lg:flex-col max-lg:justify-center max-lg:gap-1 max-lg:rounded-none max-lg:text-[10px] max-lg:font-medium',
                           active ? 'max-lg:text-ink' : 'max-lg:text-faint',
                           // Sidebar list
                           'lg:h-8 lg:gap-2.5 lg:px-2.5 lg:text-[13px]',
@@ -68,7 +68,7 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
                         )}
                       >
                         <Icon className="size-5 shrink-0 lg:size-4" />
-                        <span className="lg:hidden">{short}</span>
+                        <span className="max-w-full truncate max-lg:text-[9.5px] lg:hidden">{short}</span>
                         <span className="truncate max-lg:hidden">{label}</span>
                       </a>
                     </li>

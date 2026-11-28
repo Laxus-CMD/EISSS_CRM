@@ -17,6 +17,7 @@ export interface Account {
   updatedAt: string
   contactCount: number
   canEdit: boolean
+  canManage: boolean
   canReassign: boolean
 }
 
@@ -48,7 +49,7 @@ export const accountsApi = {
   list: (f: { q?: string; kind?: string; archived?: boolean; owner?: string; offset?: number }) =>
     get<{ accounts: Account[]; total: number }>(`/accounts${qs({ ...f, archived: f.archived ? 'true' : undefined, limit: 50 })}`),
   get: (id: string) => get<{ account: Account }>(`/accounts/${id}`),
-  owners: () => get<{ owners: Owner[] }>('/accounts/owners'),
+  owners: (kind: 'sales' | 'supplier' = 'sales') => get<{ owners: Owner[] }>(`/accounts/owners${kind === 'supplier' ? '?kind=supplier' : ''}`),
   create: (body: AccountFields) => post<{ account: Account }>('/accounts', body),
   update: (id: string, version: number, body: Partial<AccountFields>) => patch<{ account: Account }>(`/accounts/${id}`, { version, ...body }),
   archive: (id: string, version: number) => post<{ account: Account }>(`/accounts/${id}/archive`, { version }),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capabilities, ROLES } from './access.ts'
+import { canSeeOperations, capabilities, ROLES } from './access.ts'
 
 describe('capabilities', () => {
   it('gives nothing beyond your own profile with no role', () => {
@@ -47,5 +47,47 @@ describe('capabilities', () => {
 
   it('knows every role', () => {
     for (const r of ROLES) expect(() => capabilities([r], false)).not.toThrow()
+  })
+})
+
+describe('Phase 4 operations capabilities', () => {
+  const FLAGS = [
+    'itemsRead', 'itemsWrite', 'stockWrite', 'suppliersWrite', 'salesRead', 'salesWrite',
+    'purchasingRead', 'purchasingWrite', 'purchasingApprove', 'projectsRead', 'projectsWrite',
+  ] as const
+  const MATRIX: Record<(typeof FLAGS)[number], string[]> = {
+    itemsRead: ['sales_rep', 'sales_manager', 'director', 'operations', 'finance_staff', 'finance_approver', 'leadership'],
+    itemsWrite: ['operations'],
+    stockWrite: ['operations'],
+    suppliersWrite: ['operations'],
+    salesRead: ['sales_rep', 'sales_manager', 'director', 'operations', 'finance_staff', 'finance_approver', 'leadership'],
+    salesWrite: ['sales_rep', 'sales_manager'],
+    purchasingRead: ['operations', 'finance_staff', 'finance_approver', 'leadership', 'director'],
+    purchasingWrite: ['operations'],
+    purchasingApprove: ['finance_approver', 'director'],
+    projectsRead: ['operations', 'finance_staff', 'finance_approver', 'director', 'leadership'],
+    projectsWrite: ['operations'],
+  }
+
+  it('gives every flag to exactly the roles in the design table', () => {
+    for (const flag of FLAGS) {
+      for (const r of ROLES) expect([flag, r, capabilities([r], false)[flag]]).toEqual([flag, r, MATRIX[flag].includes(r)])
+    }
+  })
+
+  it('gives nothing to no role, and flags add up across roles', () => {
+    for (const flag of FLAGS) expect(capabilities([], false)[flag]).toBe(false)
+    expect(capabilities(['sales_rep', 'operations'], false)).toMatchObject({ salesWrite: true, itemsWrite: true, accountsWrite: 'own' })
+    expect(capabilities(['finance_staff', 'director'], false)).toMatchObject({ purchasingApprove: true, journalPost: true })
+  })
+
+  it('shows the Operations page to every role with an operations read right', () => {
+    const seen = ROLES.filter((r) => canSeeOperations(capabilities([r], false)))
+    expect(seen).toEqual(['sales_rep', 'sales_manager', 'director', 'finance_staff', 'finance_approver', 'operations', 'leadership'])
+    expect(canSeeOperations(capabilities([], false))).toBe(false)
+  })
+
+  it('never lets operations edit sales accounts', () => {
+    expect(capabilities(['operations'], false)).toMatchObject({ accountsRead: 'all', accountsWrite: 'none', accountsReassign: 'none', suppliersWrite: true })
   })
 })

@@ -24,6 +24,7 @@ const account = (over: Record<string, unknown> = {}) => ({
   updatedAt: '2026-11-01T00:00:00.000Z',
   contactCount: 0,
   canEdit: true,
+  canManage: true,
   canReassign: false,
   ...over,
 })
@@ -117,7 +118,7 @@ describe('Customer 360', () => {
   it('shows read-only roles no edit buttons', async () => {
     fakeApi({
       'GET /auth/me': () => ({ json: meFor(['leadership']) }),
-      'GET /accounts/:id': () => ({ json: { account: account({ canEdit: false, canReassign: false }) } }),
+      'GET /accounts/:id': () => ({ json: { account: account({ canEdit: false, canManage: false, canReassign: false }) } }),
       'GET /contacts': () => ({ json: { contacts: [], total: 0 } }),
       'GET /deals': () => ({ json: { deals: [], total: 0 } }),
       'GET /activities': () => ({ json: { activities: [], total: 0 } }),

@@ -6,6 +6,11 @@ Notable changes to EISSS CRM. Newest first.
 
 ### Added
 
+- Phase 4 design for Operations, and eleven new capabilities for items, sales, purchasing, stock, suppliers and projects. Only items and suppliers are used so far.
+- Items: goods and services with a unique SKU, a sale price and a reorder level. Operations creates, edits, archives and restores them. Sales, finance, director and leadership read them. Quantities are exact thousandths.
+- Operations page with Items and Suppliers tabs. Tabs and the menu follow capabilities.
+- Operations can add and edit supplier-only accounts and their contacts. It cannot touch customers, accounts that are both, deals or activities. A supplier-only account may be owned by operations.
+
 - Accounting ledger groundwork: legal entities, chart of accounts, periods and journal entries. The database checks balance, immutability and closed periods. (0fc9a8d)
 - Manual journals post once per request ID and reverse in full. Finance approvers close periods. (0fc9a8d)
 - Server logic for documents, effective-dated tax rates and reports, not mounted yet. It waits for posting mappings and calculated tax. Uses a synthetic sample entity only. (0fc9a8d)

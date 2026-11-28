@@ -1,4 +1,4 @@
-# Permissions (Phases 1 to 3)
+# Permissions (Phases 1 to 4)
 
 The source of truth is `shared/access.ts` (what each role allows) and `server/access/scope.ts` (the same rules as SQL). The API enforces both on every request. The app only hides what someone cannot use.
 
@@ -30,6 +30,29 @@ Notes:
 - Invoices and expenses need no approval. Bills, receipts and bill payments do, by someone other than the creator.
 - The approver cannot post. Finance staff cannot approve, close or change settings. The two roles together can do both, but never approve their own document.
 
+## Operations capabilities
+
+Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enforced on the server, and roles add up. `itemsRead`, `itemsWrite` and `suppliersWrite` are used in slices 4.1a and 4.1b. The others are reserved for later slices and no route uses them yet.
+
+| Capability | Roles | What it allows | Routes |
+| --- | --- | --- | --- |
+| `itemsRead` | Sales rep, sales manager, director, operations, finance staff, finance approver, leadership | List and read items | `GET /api/operations/items` |
+| `itemsWrite` | Operations | Create, edit, archive and restore items | `POST`, `PATCH`, `/archive`, `/restore` on `/api/operations/items` |
+| `stockWrite` | Operations | Reserved: stock movements (4.4) | none yet |
+| `suppliersWrite` | Operations | Create and edit supplier-only accounts and their contacts, and archive them. Never customers or both-flag accounts | `/api/accounts` and `/api/contacts` |
+| `salesRead` | Same roles as `itemsRead` | Reserved: quotes and orders | none yet |
+| `salesWrite` | Sales rep, sales manager | Reserved: create and edit quotes and orders | none yet |
+| `purchasingRead` | Operations, finance staff, finance approver, leadership, director | Reserved: purchase orders. Shows the Suppliers tab read-only | none yet |
+| `purchasingWrite` | Operations | Reserved: create, submit and receive purchase orders | none yet |
+| `purchasingApprove` | Finance approver, director | Reserved: approve purchase orders (never your own) | none yet |
+| `projectsRead` | Operations, finance staff, finance approver, director, leadership | Reserved: projects | none yet |
+| `projectsWrite` | Operations | Reserved: edit projects | none yet |
+
+Notes:
+- Items are company-wide. A role without `itemsRead` gets 403 on the whole resource, and a role without `itemsWrite` gets 403 on every write before the body is read.
+- Operations manages an account only when it is supplier-only. The rule is the SQL helper `accountsManageable`, used by accounts and contacts. Deals, activities and leads still use `accountsEditable`, so operations cannot work them. The account record carries `canEdit` (as sales) and `canManage` (in the accounts module).
+- A supplier-only account may be owned by an operations user. Reading follows `accountsRead`, so a rep never sees an account owned by operations.
+
 ## Sales visibility
 
 A sales rep reads no accounting screen and no accounting API. They see invoices, payments received and balance for their own accounts on Customer 360, and collections for their own accounts on Overview. A sales manager sees the same for the team. The director sees every account. They never see bills, journals or reports.
@@ -39,9 +62,9 @@ A sales rep reads no accounting screen and no accounting API. They see invoices,
 | Resource and action | Employee | Sales rep | Sales manager | Director | Finance staff | Finance approver | Operations | HR | Leadership | Admin |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Accounts list, detail, search, counts | 403 | own | team | all | all | all | all | 403 | all | 403 |
-| Accounts create | no | own (owner is them) | team | no | Phase 3 | no | Phase 4 (suppliers) | no | no | no |
-| Accounts update | no | own | team | no | Phase 3 (billing) | no | Phase 4 | no | no | no |
-| Accounts archive, restore | no | own | team | no | no | no | Phase 4 | no | no | no |
+| Accounts create | no | own (owner is them) | team | no | no | no | supplier-only, owned by them | no | no | no |
+| Accounts update | no | own | team | no | no | no | supplier-only accounts, never adding customer | no | no | no |
+| Accounts archive, restore | no | own | team | no | no | no | supplier-only accounts | no | no | no |
 | Accounts change owner | no | no | inside team | all | no | no | no | no | no | no |
 | Contacts, deals (all actions) | follow the parent account | | | | | | | | | |
 | Leads list, detail, search | 403 | own | team | all | all | all | all | 403 | all | 403 |
@@ -73,6 +96,9 @@ A sales rep reads no accounting screen and no accounting API. They see invoices,
 | Void a draft or approved document that was never posted | no | no | no | no | yes | yes | no | no | no | no |
 | Void a posted document (reverses its journal) | no | no | no | no | no | yes | no | no | no | no |
 | Chart of accounts, tax rates and posting mappings add and edit | no | no | no | no | no | yes | no | no | no | no |
+| Items list and detail (`itemsRead`) | 403 | yes | yes | yes | yes | yes | yes | 403 | yes | 403 |
+| Items create, edit, archive, restore (`itemsWrite`) | 403 | no | no | no | no | no | yes | 403 | no | 403 |
+| Quotes, orders, purchasing, stock and projects | Reserved capabilities, no routes before slices 4.2 to 4.5 | | | | | | | | | |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.

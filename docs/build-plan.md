@@ -32,11 +32,17 @@ PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres:/
 
 ## Phase 4: Operations
 
-- [ ] 4.1 Items, and the supplier view of accounts.
-- [ ] 4.2 Quotes and sales orders. A sales order becomes an invoice through accounting's server functions.
-- [ ] 4.3 Purchase orders with approval (the creator can't approve) and receiving. Goods received become a bill.
+Binding design: [phase-4-design.md](phase-4-design.md). Receiving needs stock, so 4.4 comes before 4.3b.
+
+- [x] 4.1a Items: migration 011, the Phase 4 capabilities, `/api/operations/items`, the Operations page with an Items tab, and the milli quantity helper.
+- [x] 4.1b Supplier view: operations creates and edits supplier-only accounts (one SQL rule for accounts and contacts, deals and activities not widened) and a Suppliers tab.
+- [ ] 4.2a Quotes.
+- [ ] 4.2b Sales orders and invoicing. A sales order becomes an invoice through accounting's server functions, once.
+- [ ] 4.3a Purchase orders with approval (the creator and submitter can't approve).
 - [ ] 4.4 Stock movements and stock on hand, in quantities. Stock value waits for the costing decision.
-- [ ] 4.5 Projects with budget against actual cost from posted bills and expenses.
+- [ ] 4.3b Receiving and bills. Goods received become a bill through accounting's server functions, once.
+- [ ] 4.5a Projects.
+- [ ] 4.5b Tagging bills and expenses to projects, with budget against actual cost from posted documents.
 - [ ] 4.6 Customer 360 orders, Overview items for operations, and Phase 4 docs.
 
 ## Phase 5: HR
@@ -87,3 +93,18 @@ The parallel run itself and the switch are the owner's job. They need real data.
 - When documents may be created on real entities. The app refuses it until the owner enables it.
 - Whether the aging report needs a cap or summary mode for large entities (it returns every open item).
 - The first production backup, restore drill and hosting, which block real data (see backend.md).
+
+### Phase 4 open questions
+
+- Who approves purchase orders and any value threshold.
+- Over-receipt tolerance and closing a PO short.
+- Whether a voided invoice lets the order be invoiced again, and partial invoicing.
+- Negative stock policy and who adjusts stock.
+- Stock outbound against orders, supplier returns, several locations, unit conversion.
+- Rounding of a line when quantity times price needs it.
+- Tax on PO prices and whether non-recoverable input tax counts in project actuals.
+- Whether operations may see project actuals.
+- Project budget categories and whether tagging after posting is ever allowed.
+- Official numbering for quotes, orders and POs.
+- Quote validity, discounts and customer prices.
+- Whether operations should also work deals on supplier accounts, and whether suppliers need an owner list apart from operations users.

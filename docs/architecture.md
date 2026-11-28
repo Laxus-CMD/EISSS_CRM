@@ -10,6 +10,7 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
                                         ├─ core/accounts ── core/contacts (through accounts' functions)
                                         ├─ core/employees + departments
                                         ├─ accounting/ routes, report routes and documents (mounted under /api/accounting)
+                                        ├─ operations/ items now, then sales, purchasing, stock and projects (/api/operations)
                                         ├─ accounting/receivables  Customer 360 money (/api/receivables) and Overview due work
                                         ├─ core/search, core/overview (read through the modules' WHERE builders)
                                         └─ core/audit  (written by every module inside its own transaction)
@@ -20,6 +21,7 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
 
 - **The server owns business data.** Zustand stores hold UI state only: theme, toast, save status, who is signed in. Nothing about accounts or people is written to the browser. Only the theme choice is.
 - **Modules talk through functions.** Contacts check their account with `requireEditableAccount()` from the accounts module and never query its table to decide access. Search and Overview use each module's exported `…Where()` and `count…()` functions, so a count always equals its list.
+- **Operations is one-way.** `server/operations/` may import core modules and, later, accounting's exported functions. Accounting and `core/accounts` never import it, and `boundaries.test.ts` scans for that.
 - **One place per rule.** Roles and capabilities: `shared/access.ts`. Row scopes: `server/access/scope.ts`. Due groups: `shared/due.ts`. Focus banner order: `src/features/overview/focus.ts`.
 - **Money reads share one query.** `liveSql` in `server/accounting/reports.ts` is the live and settled rule behind aging, `GET /api/receivables/accounts/:accountId` (Customer 360, not under `/api/accounting` so reps pass) and the Overview `collections` and `bills` blocks. Overview gets rows from `dueDocuments` and groups them with `dueGroup`. Accounting names accounts only through `accountNames`.
 - **Pure business rules take the time as input.** `dueGroup(due, now, timeZone)`, `focusFor(...)`, `capabilities(roles, hasReports)`.
@@ -44,6 +46,7 @@ Browser (React, hash routes) ──/api──> Express 5 (server/app.ts)
 | `#/accounts`, `#/accounts/<id>` | Account list with CSV import, Customer 360 with deals, activities, invoices, payments received and balance |
 | `#/employees`, `#/employees/<id>`, `#/employees/departments` | Employee records, departments (HR) |
 | `#/accounting/<entity>/<tab>` | Periods, journals, documents (invoices, receipts, bills, expenses and bill payments, with approve, post, void and invoice export), chart of accounts, tax rates, posting mappings and reports (each report as a table, including receivables and payables aging) |
+| `#/operations`, `#/operations/<tab>` | Operations. Tabs follow capabilities: Items (`itemsRead`) and Suppliers (`suppliersWrite` or `purchasingRead`, with account read). Later slices add quotes, orders, purchasing, stock and projects. See [phase-4-design.md](phase-4-design.md) |
 | `#/admin`, `#/admin/audit`, `#/admin/import`, `#/admin/stages` | Users and roles, audit log, CSV import, deal stages |
 
 Below the `lg` breakpoint the sidebar becomes a header with search and a bottom tab bar.

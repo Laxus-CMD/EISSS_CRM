@@ -20,12 +20,12 @@ export type Role = (typeof ROLES)[number]
 
 export const ROLE_INFO: Record<Role, { label: string; summary: string }> = {
   employee: { label: 'Employee', summary: 'Own profile. Own leave comes in Phase 5.' },
-  sales_rep: { label: 'Sales rep', summary: 'Leads, accounts and deals they own, with contacts and activities. Sees invoice status for their own accounts.' },
+  sales_rep: { label: 'Sales rep', summary: 'Leads, accounts and deals they own, with contacts and activities. Sees invoice status for their own accounts and reads items.' },
   sales_manager: { label: 'Sales manager', summary: 'Everything owned by them or their reporting tree. Imports CSV for the team and manages deal stages.' },
   director: { label: 'Director', summary: 'Sees every account and reassigns owners company-wide.' },
   finance_staff: { label: 'Finance staff', summary: 'Reads every account. Creates money records from Phase 3.' },
   finance_approver: { label: 'Finance approver', summary: 'Reads every account. Approves, closes and adds periods. Edits the chart of accounts and tax rates.' },
-  operations: { label: 'Operations', summary: 'Reads every account. Items, orders and stock come in Phase 4.' },
+  operations: { label: 'Operations', summary: 'Reads every account. Manages items and supplier accounts. Orders and stock come later in Phase 4.' },
   hr: { label: 'HR', summary: 'Employee records and departments.' },
   leadership: { label: 'Leadership', summary: 'Reads company-wide records. Never edits.' },
   admin: { label: 'Admin', summary: 'Users, roles, the audit log, deal stages and CSV imports. Reads no business data unless another role gives it.' },
@@ -69,7 +69,32 @@ export interface Capabilities {
    * It has no scope of its own: the rows follow accountsRead (own, team or all).
    */
   receivablesRead: boolean
+  /** Phase 4. Read items (and stock on hand later). */
+  itemsRead: boolean
+  /** Create, edit, archive and restore items. */
+  itemsWrite: boolean
+  /** Reserved for slice 4.4: stock movements. */
+  stockWrite: boolean
+  /** Create and edit supplier-only accounts, and their contacts. Never customers. */
+  suppliersWrite: boolean
+  /** Reserved for slices 4.2 to 4.5. No route uses these yet. */
+  salesRead: boolean
+  salesWrite: boolean
+  purchasingRead: boolean
+  purchasingWrite: boolean
+  purchasingApprove: boolean
+  projectsRead: boolean
+  projectsWrite: boolean
 }
+
+/** The Phase 4 flags. Each is a plain boolean that adds up by "any role gives it". */
+const OPERATIONS_FLAGS = [
+  'itemsRead', 'itemsWrite', 'stockWrite', 'suppliersWrite', 'salesRead', 'salesWrite',
+  'purchasingRead', 'purchasingWrite', 'purchasingApprove', 'projectsRead', 'projectsWrite',
+] as const satisfies readonly (keyof Capabilities)[]
+
+/** Any operations read right. Shows the Operations page in the menu. */
+export const canSeeOperations = (c: Capabilities) => c.itemsRead || c.salesRead || c.purchasingRead || c.projectsRead || c.suppliersWrite
 
 const NONE: Capabilities = {
   accountsRead: 'none',
@@ -87,19 +112,30 @@ const NONE: Capabilities = {
   accountingClose: false,
   accountingConfig: false,
   receivablesRead: false,
+  itemsRead: false,
+  itemsWrite: false,
+  stockWrite: false,
+  suppliersWrite: false,
+  salesRead: false,
+  salesWrite: false,
+  purchasingRead: false,
+  purchasingWrite: false,
+  purchasingApprove: false,
+  projectsRead: false,
+  projectsWrite: false,
 }
 
 /** What each role adds on its own. */
 const GRANTS: Record<Role, Partial<Capabilities>> = {
   employee: {},
-  sales_rep: { accountsRead: 'own', accountsWrite: 'own', receivablesRead: true },
-  sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team', stagesManage: true, importScope: 'team', receivablesRead: true },
-  director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true, receivablesRead: true },
-  finance_staff: { accountsRead: 'all', accountingRead: true, journalPost: true, receivablesRead: true },
-  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true, accountingConfig: true, receivablesRead: true },
-  operations: { accountsRead: 'all' },
+  sales_rep: { accountsRead: 'own', accountsWrite: 'own', receivablesRead: true, itemsRead: true, salesRead: true, salesWrite: true },
+  sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team', stagesManage: true, importScope: 'team', receivablesRead: true, itemsRead: true, salesRead: true, salesWrite: true },
+  director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, purchasingApprove: true, projectsRead: true },
+  finance_staff: { accountsRead: 'all', accountingRead: true, journalPost: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, projectsRead: true },
+  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true, accountingConfig: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, purchasingApprove: true, projectsRead: true },
+  operations: { accountsRead: 'all', itemsRead: true, itemsWrite: true, stockWrite: true, suppliersWrite: true, salesRead: true, purchasingRead: true, purchasingWrite: true, projectsRead: true, projectsWrite: true },
   hr: { employeesRead: 'all', employeesWrite: true },
-  leadership: { accountsRead: 'all', employeesRead: 'all', accountingRead: true, receivablesRead: true },
+  leadership: { accountsRead: 'all', employeesRead: 'all', accountingRead: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, projectsRead: true },
   admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true, stagesManage: true, importScope: 'all' },
 }
 
@@ -130,6 +166,7 @@ export function capabilities(roles: readonly Role[], hasReports: boolean): Capab
     caps.accountingClose ||= Boolean(g.accountingClose)
     caps.accountingConfig ||= Boolean(g.accountingConfig)
     caps.receivablesRead ||= Boolean(g.receivablesRead)
+    for (const k of OPERATIONS_FLAGS) caps[k] ||= Boolean(g[k])
   }
   if (hasReports && caps.employeesRead === 'self') caps.employeesRead = 'tree'
   return caps

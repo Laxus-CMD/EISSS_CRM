@@ -17,6 +17,7 @@ import { contactRoutes } from './core/contacts/routes.ts'
 import { departmentRoutes, employeeRoutes } from './core/employees/routes.ts'
 import { overviewRoutes } from './core/overview/routes.ts'
 import { searchRoutes } from './core/search/routes.ts'
+import { operationsRoutes } from './operations/index.ts'
 import { userRoutes } from './core/users/routes.ts'
 import type { Db } from './db.ts'
 import { csrfGuard, errorHandler, HttpError, httpsOnly, loadSession, requireAuth } from './http.ts'
@@ -93,6 +94,7 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/search', searchRoutes(db))
   app.use('/api/accounting', accountingRoutes(db, config), reportRoutes(db), documentsRouter(db, config))
   app.use('/api/receivables', receivablesRoutes(db, config))
+  app.use('/api/operations', operationsRoutes(db))
   app.use('/api/overview', overviewRoutes(db, config))
   app.get('/api/config', (_req, res) => {
     res.json({ timeZone: config.COMPANY_TIMEZONE })
