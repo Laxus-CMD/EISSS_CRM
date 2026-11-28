@@ -54,6 +54,10 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 | | gives unique gapless numbers to parallel confirms | Six parallel confirms take N+1 to N+6 |
 | | keeps the invoice consistent with its pinned tax rate when a rate change races a conversion | The tax lock in `createDocument` makes the invoice use the rate it pinned, whichever side wins |
 | | keeps the invoice consistent with its pinned mapping when a mapping change races a conversion | The mapping lock in `createDocument` does the same for the posting mapping |
+| `server/operations/purchasing.test.ts` | gives unique gapless numbers to parallel submits | Eight parallel submits take numbers N+1 to N+8 with no duplicate and no gap, because the counter upsert is the last write |
+| | lets exactly one of a draft edit and a submit of the same version win | The PO row lock and the FOR SHARE read of the parent in the line trigger serialize a line write against a submit |
+| | lets exactly one of an approve and a cancel of the same PO win, and the approver is never the creator | Both lock the PO row FOR UPDATE and check the version: one 200 and one 409, repeated four times. The CHECK on the approver holds in every outcome |
+| | lets exactly one of an approve and a reject win | The same row lock: one 200 and one 409 |
 | `server/operations/suppliers.test.ts` | refuses a contact added to a supplier-only account that a concurrent edit made a customer | A contact add or move takes the account row FOR SHARE, so a flag flip cannot slip through the edit check |
 
 ## Not covered by any test yet

@@ -291,6 +291,23 @@ export function createHandler(demo: Demo = buildDemo()) {
       return ok({ orders: page(list, q), total: list.length })
     }
 
+    if (path === '/operations/purchase-orders' || (m = /^\/operations\/purchase-orders\/([0-9a-f-]{36})$/.exec(path))) {
+      if (!caps.purchasingRead) return denied
+      const me = demo.me.userId
+      const rows = demo.purchaseOrders.map((x) => ({
+        ...x, canEdit: caps.purchasingWrite, canDecide: caps.purchasingApprove && x.status === 'submitted' && x.createdBy !== me && x.submittedBy !== me,
+      }))
+      if (m) {
+        const one = rows.find((x) => x.id === m![1])
+        return one ? ok({ purchaseOrder: one }) : missing
+      }
+      const status = q.get('status')
+      if (q.get('decidable') && !caps.purchasingApprove) return denied
+      const list = rows.filter((x) => has([x.supplier.name, x.memo, x.number], q.get('q')) && (!status || x.status === status) && (!q.get('decidable') || x.canDecide))
+        .map(({ lines: _lines, ...row }) => row)
+      return ok({ purchaseOrders: page(list, q), total: list.length })
+    }
+
     return fail(404, NOT_IN_DEMO)
 
     function overview() {

@@ -1,7 +1,9 @@
 import { capabilities, type Role } from '@shared/access'
 import { vi } from 'vitest'
 
-type Handler = (body: unknown, url: URL) => { status?: number; json?: unknown }
+type Reply = { status?: number; json?: unknown }
+/** A handler may return a promise, so a test can hold a reply back and look at the loading state. */
+type Handler = (body: unknown, url: URL) => Reply | Promise<Reply>
 
 /** A stand-in for the API in UI tests: routes by "METHOD /path". Unknown routes answer 404. */
 export function fakeApi(routes: Record<string, Handler>) {
@@ -16,7 +18,7 @@ export function fakeApi(routes: Record<string, Handler>) {
       const [m, p] = k.split(' ')
       return m === method && new RegExp(`^${p!.replace(/:[a-z]+/g, '[^/]+')}$`).test(path)
     })
-    const out = key ? routes[key]!(body, url) : { status: 404, json: { error: 'Not found.' } }
+    const out = key ? await routes[key]!(body, url) : { status: 404, json: { error: 'Not found.' } }
     return new Response(out.json === undefined ? null : JSON.stringify(out.json), { status: out.status ?? 200 })
   })
   vi.stubGlobal('fetch', fetchMock)

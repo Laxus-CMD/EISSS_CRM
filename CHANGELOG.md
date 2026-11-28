@@ -4,10 +4,11 @@ Notable changes to EISSS CRM. Newest first.
 
 ## Unreleased
 
-Status: Phase 3 (slices 3.0 to 3.7) and Phase 4 slices 4.1a, 4.1b, 4.2a and 4.2b are built. Phases 4.3a to 6 are not started. Proposed next version is 0.2.0. It is not tagged and package.json still says 0.1.0.
+Status: Phase 3 (slices 3.0 to 3.7) and Phase 4 slices 4.1a, 4.1b, 4.2a, 4.2b and 4.3a are built. Slices 4.4 to Phase 6 are not started. Proposed next version is 0.2.0. It is not tagged and package.json still says 0.1.0.
 
 ### Added
 
+- Purchase orders (4.3a): draft, submit, approve, reject and cancel, with lines at the agreed supplier price, an expected date and an internal reference given at submit (shown as Purchase order 12). Operations creates and submits. A finance approver or director approves, never the creator or the submitter, and there is no value threshold. A rejection needs a reason. The Purchasing tab has an Awaiting my approval filter for approvers.
 - Sales orders and invoicing (4.2b): an order is made from an accepted quote (lines copied as a snapshot, one order per quote) or directly, then confirmed with an internal reference. Finance staff turn a confirmed order into one draft invoice in a sample entity in a single step. A retry returns the same invoice and an invoiced order cannot be cancelled. The Orders tab shows the invoice state (None, Draft invoice, Awaiting approval, Posted, Voided).
 - Quotes (4.2a): draft, send, accept, reject and cancel, with lines, a valid until date and an internal reference number given at send (shown as Quote 12). Totals are exact and a line that would need rounding is refused. A sent quote is frozen by the database. Sales reps and managers write quotes for their own or team accounts, and other readers see them within their account scope. Expired shows for a sent quote past its date. Migration 012 and a Quotes tab. (5af0ece)
 - Supplier view (4.1b): Operations can add and edit supplier-only accounts and their contacts. It cannot touch customers, accounts that are both, deals or activities. A supplier-only account may be owned by operations. A Suppliers tab. (c443c3e)

@@ -60,7 +60,7 @@ describe('every tab and detail screen', () => {
   const ID = (kind: number, n: number) => `${kind.toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
   const hashes = [
     ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
-    '#/operations/items', '#/operations/quotes', '#/operations/orders', '#/operations/suppliers',
+    '#/operations/items', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers',
     '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
     `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
   ]
@@ -78,6 +78,20 @@ describe('the demo', () => {
     }
     await expect(post('/accounts', { name: 'x' })).rejects.toMatchObject({ status: 403, message: READ_ONLY_MESSAGE })
     await expect(post('/accounts', {})).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('serves purchase orders in every state, and says who may decide', async () => {
+    const list = await get<{ purchaseOrders: { id: string; status: string; canDecide: boolean; canEdit: boolean }[]; total: number }>('/operations/purchase-orders')
+    expect(list.total).toBe(6)
+    expect(new Set(list.purchaseOrders.map((p) => p.status))).toEqual(new Set(['draft', 'submitted', 'approved', 'rejected', 'cancelled']))
+    // The demo person is neither creator nor submitter and holds the approve right.
+    expect(list.purchaseOrders.filter((p) => p.canDecide)).toHaveLength(2)
+    const one = await get<{ purchaseOrder: { lines: unknown[]; rejectReason: string | null } }>(`/operations/purchase-orders/${list.purchaseOrders[0]!.id}`)
+    expect(one.purchaseOrder.lines.length).toBeGreaterThan(0)
+    const awaiting = await get<{ total: number }>('/operations/purchase-orders?decidable=yes')
+    expect(awaiting.total).toBe(2)
+    session.persona = 'sales_rep'
+    await expect(get('/operations/purchase-orders')).rejects.toMatchObject({ status: 403 })
   })
 
   it('answers what it does not know with a 404', async () => {

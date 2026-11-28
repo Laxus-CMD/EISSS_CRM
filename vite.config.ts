@@ -75,6 +75,9 @@ export default defineConfig(({ mode }) => ({
     css: false,
     // Starting the embedded Postgres can be slow on a busy machine.
     hookTimeout: 60_000,
-    testTimeout: 30_000,
+    testTimeout: 60_000,
+    // Every server test file migrates its own database. Too many workers at once starve each other
+    // and a slow start looks like a hang, so the pool is capped.
+    maxWorkers: 8,
   },
 }))

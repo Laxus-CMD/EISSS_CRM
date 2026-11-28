@@ -75,10 +75,13 @@ describe('Customer 360 invoices and balance', () => {
   })
 
   it('shows loading, then an error that is not an empty list', async () => {
-    base(['sales_rep'], { 'GET /receivables/accounts/:id': () => ({ status: 500, json: { error: 'Something went wrong on our side.' } }) })
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    base(['sales_rep'], { 'GET /receivables/accounts/:id': async () => { await gate; return { status: 500, json: { error: 'Something went wrong on our side.' } } } })
     render(<App />)
     const panel = await screen.findByRole('region', { name: 'Invoices and payments received' })
     expect(within(panel).getByRole('status')).toHaveTextContent('Loading')
+    release()
     const alert = await within(panel).findByRole('alert')
     expect(alert.closest('[data-state]')).toHaveAttribute('data-state', 'error')
     expect(within(panel).queryByText('No invoices yet')).not.toBeInTheDocument()

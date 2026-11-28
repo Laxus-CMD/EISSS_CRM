@@ -161,3 +161,52 @@ export const ordersApi = {
   move: (id: string, version: number, move: OrderMove) => post<{ order: SalesOrder }>(`/operations/sales-orders/${id}/${move}`, { version }),
   invoice: (id: string, body: InvoiceBody) => post<{ order: SalesOrder }>(`/operations/sales-orders/${id}/invoice`, body),
 }
+
+export type PoStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled'
+
+export interface PurchaseOrder {
+  id: string
+  number: string | null
+  status: PoStatus
+  supplier: { id: string; name: string | null }
+  orderedOn: string
+  expectedOn: string | null
+  memo: string | null
+  lineCount: number
+  totalMinor: string
+  submittedBy: string | null
+  submittedAt: string | null
+  decidedBy: string | null
+  decidedAt: string | null
+  rejectReason: string | null
+  isSample: boolean
+  version: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  /** The actor holds purchasingWrite. */
+  canEdit: boolean
+  /** The actor may approve or reject it now: submitted, and not made or submitted by them. */
+  canDecide: boolean
+  lines?: QuoteLine[]
+}
+
+export interface PoBody {
+  orderedOn: string
+  expectedOn: string | null
+  memo: string | null
+  lines: QuoteLineBody[]
+}
+
+export type PoMove = 'submit' | 'approve' | 'cancel'
+
+export const posApi = {
+  list: (f: { q?: string; status?: PoStatus; decidable?: 'yes'; offset?: number }) =>
+    get<{ purchaseOrders: PurchaseOrder[]; total: number }>(`/operations/purchase-orders${qs({ ...f, limit: QUOTE_PAGE_SIZE })}`),
+  get: (id: string) => get<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}`),
+  create: (body: Omit<PoBody, 'orderedOn'> & { orderedOn?: string; requestId: string; supplierId: string }) => post<{ purchaseOrder: PurchaseOrder }>('/operations/purchase-orders', body),
+  replace: (id: string, version: number, body: PoBody) => put<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}`, { version, ...body }),
+  move: (id: string, version: number, move: PoMove) => post<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}/${move}`, { version }),
+  reject: (id: string, version: number, reason: string) => post<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}/reject`, { version, reason }),
+  suppliers: (q: string) => get<{ accounts: { id: string; name: string }[] }>(`/accounts${qs({ kind: 'supplier', q, limit: 20 })}`),
+}

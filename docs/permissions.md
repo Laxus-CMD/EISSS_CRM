@@ -42,15 +42,16 @@ Eleven flags in `shared/access.ts` cover Phase 4. Each is a plain boolean, enfor
 | `suppliersWrite` | Operations | Create and edit supplier-only accounts and their contacts, and archive them. Never customers or both-flag accounts | `/api/accounts` and `/api/contacts` |
 | `salesRead` | Same roles as `itemsRead` | List and read quotes. Rows follow `accountsRead` through the quote's account (rep own, manager team, the others all). Outside the scope answers 404. Orders follow the same rule through the order's account | `GET /api/operations/quotes`, `/:id`, `GET /api/operations/sales-orders` and `/:id` |
 | `salesWrite` | Sales rep, sales manager | Create a draft quote, replace its lines, send, accept, reject and cancel it. The same for orders: create a draft directly or from an accepted quote, replace its lines, confirm and cancel it. The row must also be editable through `accountsWrite` (the account's owner or team), else 403 | `POST /api/operations/quotes`, `PUT /:id`, `POST /:id/send`, `/accept`, `/reject`, `/cancel`, and `POST /api/operations/sales-orders`, `PUT /:id`, `POST /:id/confirm`, `/cancel` |
-| `purchasingRead` | Operations, finance staff, finance approver, leadership, director | Reserved: purchase orders. Shows the Suppliers tab read-only | none yet |
-| `purchasingWrite` | Operations | Reserved: create, submit and receive purchase orders | none yet |
-| `purchasingApprove` | Finance approver, director | Reserved: approve purchase orders (never your own) | none yet |
+| `purchasingRead` | Operations, finance staff, finance approver, leadership, director | List and read purchase orders and their lines (every row, no account scope). Shows the Purchasing and Suppliers tabs | all |
+| `purchasingWrite` | Operations | Create a draft purchase order, replace its lines, submit and cancel it. Receiving comes in 4.3b | all |
+| `purchasingApprove` | Finance approver, director | Approve or reject a submitted purchase order, but never one they created or submitted | all |
 | `projectsRead` | Operations, finance staff, finance approver, director, leadership | Reserved: projects | none yet |
 | `projectsWrite` | Operations | Reserved: edit projects | none yet |
 
 Notes:
 - Items are company-wide. A role without `itemsRead` gets 403 on the whole resource, and a role without `itemsWrite` gets 403 on every write before the body is read.
 - Quotes: a role without `salesRead` gets 403 on the whole resource, and a role without `salesWrite` gets 403 on every write before the body or id is read. A writer who can see a quote but not edit its account (for example a rep who is also finance) gets 403 on writes. The record carries `canEdit`. A quote needs a customer account. No tax and no cost appear on quotes.
+- Purchase orders: a role without `purchasingRead` gets 403 on the whole resource. Write routes need `purchasingWrite` and approve and reject need `purchasingApprove`, each answered 403 before the body or id is read. Rows are not scoped (all). The record carries `canEdit` (the actor holds `purchasingWrite`) and `canDecide` (the actor holds `purchasingApprove`, the PO is submitted and the actor neither created nor submitted it). A creator or submitter who also holds `purchasingApprove` gets 403 with a clear message, in the service and again from a database CHECK. There is no value threshold: any approver may approve any amount. A supplier price on a line is an agreed price, not a cost.
 - Sales orders: the same 403 and 404 rules as quotes. Turning an order into an invoice (`POST /api/operations/sales-orders/:id/invoice`) needs `journalPost` and `salesRead`, so only finance staff can do it. Sales reps, sales managers and operations get 403 before the body or id is read. The order must be in the actor's account scope (404 otherwise) but need not be editable, so a rep who is also finance staff may invoice an order they cannot edit. The record carries `canEdit` and `canInvoice`. The invoice is a draft in a sample entity and is posted and approved in Accounting by the usual rules.
 - Operations manages an account only when it is supplier-only. The rule is the SQL helper `accountsManageable`, used by accounts and contacts. Deals, activities and leads still use `accountsEditable`, so operations cannot work them. The account record carries `canEdit` (as sales) and `canManage` (in the accounts module).
 - A supplier-only account may be owned by an operations user. Reading follows `accountsRead`, so a rep never sees an account owned by operations.
@@ -105,7 +106,10 @@ A sales rep reads no accounting screen and no accounting API. They see invoices,
 | Orders list and detail (`salesRead`, rows by account scope) | 403 | own | team | all | all | all | all | 403 | all | 403 |
 | Orders create, edit draft, confirm, cancel (`salesWrite`, own or team accounts) | 403 | own | team | no | no | no | no | 403 | no | 403 |
 | Invoice an order (`journalPost` and `salesRead`) | 403 | no | no | no | yes | no | no | 403 | no | 403 |
-| Purchasing, stock and projects | Reserved capabilities, no routes before slices 4.3a to 4.5 | | | | | | | | | |
+| Purchase orders list and detail (`purchasingRead`, every row) | 403 | 403 | 403 | all | all | all | all | 403 | all | 403 |
+| Purchase orders create, edit draft, submit, cancel (`purchasingWrite`) | 403 | 403 | 403 | no | no | no | all | 403 | no | 403 |
+| Purchase orders approve and reject (`purchasingApprove`, never the creator or the submitter) | 403 | 403 | 403 | yes | no | yes | no | 403 | no | 403 |
+| Stock and projects | Reserved capabilities, no routes before slices 4.4 and 4.5 | | | | | | | | | |
 | Leave and approvals | Phase 5. Anyone with reports approves their team; nobody approves their own | | | | | | | | | |
 
 **Anyone with direct reports** also sees their whole reporting tree under Employees, whatever their roles.

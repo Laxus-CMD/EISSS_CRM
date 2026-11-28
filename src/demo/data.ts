@@ -8,7 +8,7 @@ import type { Account, Contact } from '@/features/accounts/api'
 import type { AuditEvent, UserRecord } from '@/features/admin/api'
 import type { Activity, ActivityKind, Deal, Lead, Stage } from '@/features/crm/api'
 import type { Department, Employee } from '@/features/employees/api'
-import type { Item, Quote, QuoteLine, QuoteStatus, SalesOrder } from '@/features/operations/api'
+import type { Item, PoStatus, PurchaseOrder, Quote, QuoteLine, QuoteStatus, SalesOrder } from '@/features/operations/api'
 import type { Role } from '@shared/access'
 import type { ChartAccount, Classification, Mapping, TaxRate } from '@/features/accounting/Config'
 import type { DocumentDetail } from '@/features/accounting/documentsApi'
@@ -23,7 +23,7 @@ export const addDays = (date: string, n: number): string => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
-const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20 }
+const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21 }
 /** A UUID-shaped id, because the router only reads ids of that shape. */
 const uid = (kind: keyof typeof KIND, n: number) => `${KIND[kind].toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -53,6 +53,7 @@ export interface Demo {
   items: Item[]
   quotes: Quote[]
   orders: SalesOrder[]
+  purchaseOrders: PurchaseOrder[]
   audit: AuditEvent[]
 }
 
@@ -408,6 +409,29 @@ export function buildDemo(now: Date = new Date()): Demo {
   })
   for (const o of orders) if (o.quote) quotes.find((x) => x.id === o.quote!.id)!.orderId = o.id
 
+  // Purchase orders: made and submitted by Ivy (operations), decided by Ben or Paolo, one of each state.
+  const POS: { number: string | null; status: PoStatus; supplier: number; memo: string; reason?: string; decider?: number; lines: [item: number, qtyUnits: number][] }[] = [
+    { number: null, status: 'draft', supplier: 9, memo: 'Carton restock, not yet submitted', lines: [[4, 40]] },
+    { number: '1', status: 'submitted', supplier: 10, memo: 'Pallet wrap for the quarter', lines: [[3, 120]] },
+    { number: '2', status: 'submitted', supplier: 11, memo: 'Freezer bin order', lines: [[1, 10], [2, 4]] },
+    { number: '3', status: 'approved', supplier: 9, memo: 'Barcode labels', decider: 4, lines: [[4, 200]] },
+    { number: '4', status: 'rejected', supplier: 12, memo: 'Printed uniforms', decider: 5, reason: 'Price is above the agreed rate. Ask for a new quote.', lines: [[5, 60]] },
+    { number: '5', status: 'cancelled', supplier: 7, memo: 'Replaced by a larger order', lines: [[2, 2]] },
+  ]
+  const purchaseOrders: PurchaseOrder[] = POS.map((p, i) => {
+    const lines: QuoteLine[] = p.lines.map(([itemNo, units], n) => {
+      const it = ITEMS[itemNo - 1]!
+      return { lineNo: n + 1, itemId: uid('item', itemNo), itemSku: it.sku, description: it.name, quantityMilli: String(units * 1000), unitPriceMinor: it.price ?? 0, lineTotalMinor: String(BigInt(units) * BigInt(it.price ?? 0)) }
+    })
+    const sent = p.status !== 'draft' && !(p.status === 'cancelled' && !p.number)
+    return {
+      id: uid('po', i + 1), number: p.number, status: p.status, supplier: { id: uid('account', p.supplier), name: ACCOUNTS[p.supplier - 1]!.name },
+      orderedOn: addDays(today, -10 + i), expectedOn: addDays(today, 7 + i), memo: p.memo, lineCount: lines.length, totalMinor: String(lines.reduce((t, l) => t + BigInt(l.lineTotalMinor), 0n)),
+      submittedBy: sent ? uid('user', 6) : null, submittedAt: sent ? at(9 - i) : null, decidedBy: p.decider ? uid('user', p.decider) : null, decidedAt: p.decider ? at(5) : null,
+      rejectReason: p.reason ?? null, isSample: true, version: 1, createdBy: uid('user', 6), createdAt: at(12 - i), updatedAt: at(5), canEdit: false, canDecide: false, lines,
+    }
+  })
+
   const audit: AuditEvent[] = [
     ['user.created', 'user', uid('user', 20), { email: 'sam.admin@demo.example' }, 20],
     ['account.created', 'account', uid('account', 13), { name: 'Old Mill Bakery' }, 18],
@@ -424,5 +448,5 @@ export function buildDemo(now: Date = new Date()): Demo {
     changes: changes as Record<string, unknown>, ip: '203.0.113.7', actorId: uid('user', i % 2 ? 4 : 20), actorName: i % 2 ? 'Ben Cruz' : 'Sam Admin', actorEmail: i % 2 ? 'ben.cruz@demo.example' : 'sam.admin@demo.example',
   }))
 
-  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, quotes, orders, audit }
+  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, quotes, orders, purchaseOrders, audit }
 }
