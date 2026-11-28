@@ -6,7 +6,7 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 - **CI:** the `postgres` job in `.github/workflows/ci.yml` ("Server tests on PostgreSQL 17"). It starts a `postgres:17` service container, sets `TEST_DATABASE_URL` and runs `npm run test:pg`.
 - **Locally:** start a throwaway server and run `TEST_DATABASE_URL=postgres://postgres@localhost:55432/postgres npm run test:pg`. The schema is dropped first. Use an empty database.
-- This repository has no remote, so the CI job has not run. The PG-only tests added with slices 3.3 and later have never run, because the build machine has no PostgreSQL. They typecheck and skip. Treat a full PostgreSQL run as still to do before anyone trusts the race and locking behavior.
+- The first CI run on 2026-11-28 (commit 95fc1b0) ran all 304 server tests on PostgreSQL 17 with none skipped, so the race and locking tests passed there. The local machine still has no PostgreSQL, so rerun CI after every change to locks or triggers.
 
 ## Skipped tests
 

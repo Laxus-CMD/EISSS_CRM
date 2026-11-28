@@ -17,7 +17,7 @@ Rules that hold for every slice:
 
 ## Phase 3: Accounting
 
-Status: slices 3.0 to 3.7 are done. The 3.7 docs are not committed yet. The build uses synthetic data only, and documents can only be created on the sample entity. The 20 PostgreSQL-only tests (listed in [postgres-checks.md](postgres-checks.md)) have not been run at all in the Phase 3 slices after 3.2, because this machine has no PostgreSQL. They typecheck and skip. The CI job has not run, because the repository has no remote. Real use is blocked by the open questions below.
+Status: slices 3.0 to 3.7 are done. The build uses synthetic data only, and documents can only be created on the sample entity. The PostgreSQL-only tests (listed in [postgres-checks.md](postgres-checks.md)) passed in the first CI run on 2026-11-28 (commit 95fc1b0, 304 server tests on PostgreSQL 17, none skipped). The local machine still has no PostgreSQL. Real use is blocked by the open questions below.
 
 PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres://postgres@localhost:55432/postgres npm run test:pg`.
 
