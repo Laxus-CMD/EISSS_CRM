@@ -85,6 +85,8 @@ export interface QuoteRecord {
   createdAt: string
   updatedAt: string
   canEdit: boolean
+  /** The sales order made from this quote, if any. A quote makes at most one. */
+  orderId: string | null
   lines?: QuoteLine[]
 }
 
@@ -106,6 +108,7 @@ interface Row {
   created_at: Date
   updated_at: Date
   can_edit: boolean
+  order_id: string | null
 }
 
 function select(actor: Actor, p: Params, today: string): string {
@@ -115,6 +118,7 @@ function select(actor: Actor, p: Params, today: string): string {
                  (SELECT count(*)::int FROM quote_lines l WHERE l.quote_id = q.id) AS line_count,
                  (SELECT coalesce(sum(l.line_total_minor), 0)::text FROM quote_lines l WHERE l.quote_id = q.id) AS total_minor,
                  q.is_sample, q.version, q.created_by, q.created_at, q.updated_at,
+                 (SELECT o.id FROM sales_orders o WHERE o.quote_id = q.id) AS order_id,
                  (${actor.caps.salesWrite ? accountsEditable(actor, p, 'a') : 'false'}) AS can_edit
             FROM quotes q JOIN accounts a ON a.id = q.account_id`
 }
@@ -139,12 +143,15 @@ function toRecord(r: Row, deals: Map<string, string>): QuoteRecord {
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
     canEdit: r.can_edit,
+    orderId: r.order_id,
   }
 }
 
 export interface QuoteFilter {
   status?: QuoteStatus | 'expired'
   accountId?: string
+  /** True: only quotes that already have an order. False: only those without one. */
+  ordered?: boolean
   pattern: string | null
   limit: number
   offset: number
@@ -157,6 +164,7 @@ function where(actor: Actor, p: Params, f: Omit<QuoteFilter, 'limit' | 'offset'>
     accountsVisible(actor, p, 'a'),
     ...(f.status === 'expired' ? [expired()] : f.status === 'sent' ? [`q.status = 'sent' AND NOT ${expired()}`] : f.status ? [`q.status = ${p.add(f.status)}`] : []),
     ...(f.accountId ? [`q.account_id = ${p.add(f.accountId)}`] : []),
+    ...(f.ordered === undefined ? [] : [`${f.ordered ? '' : 'NOT '}EXISTS (SELECT 1 FROM sales_orders o WHERE o.quote_id = q.id)`]),
     ...(f.pattern ? [`(a.name ILIKE ${p.add(f.pattern)} OR q.number::text ILIKE ${p.add(f.pattern)})`] : []),
   ].join(' AND ')
 }
@@ -232,7 +240,7 @@ export function computeLines(lines: QuoteLineInput[]): ComputedLine[] {
 }
 
 /** Items on the lines must exist. They must be open too, unless `keep` holds them (already on the stored draft). Held FOR SHARE so an archive cannot slip in before commit. */
-async function assertItems(t: Queryable, lines: QuoteLineInput[], keep: Set<string> = new Set()) {
+export async function assertItems(t: Queryable, lines: QuoteLineInput[], keep: Set<string> = new Set()) {
   const ids = [...new Set(lines.flatMap((l) => (l.itemId ? [l.itemId] : [])))]
   if (!ids.length) return
   const { rows } = await t.query<{ id: string; archived_at: Date | null }>('SELECT id, archived_at FROM items WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE', [ids])

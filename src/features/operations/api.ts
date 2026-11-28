@@ -64,6 +64,8 @@ export interface Quote {
   createdAt: string
   updatedAt: string
   canEdit: boolean
+  /** The order made from this quote, if any. */
+  orderId: string | null
   lines?: QuoteLine[]
 }
 
@@ -87,7 +89,7 @@ export type QuoteFilterStatus = QuoteStatus | 'expired'
 export const QUOTE_PAGE_SIZE = 50
 
 export const quotesApi = {
-  list: (f: { q?: string; status?: QuoteFilterStatus; offset?: number }) =>
+  list: (f: { q?: string; status?: QuoteFilterStatus; ordered?: 'yes' | 'no'; offset?: number }) =>
     get<{ quotes: Quote[]; total: number }>(`/operations/quotes${qs({ ...f, limit: QUOTE_PAGE_SIZE })}`),
   get: (id: string) => get<{ quote: Quote }>(`/operations/quotes/${id}`),
   create: (body: QuoteBody & { requestId: string; accountId: string }) => post<{ quote: Quote }>('/operations/quotes', body),
@@ -95,4 +97,67 @@ export const quotesApi = {
   move: (id: string, version: number, move: QuoteMove) => post<{ quote: Quote }>(`/operations/quotes/${id}/${move}`, { version }),
   customers: (q: string) => get<{ accounts: { id: string; name: string }[] }>(`/accounts${qs({ kind: 'customer', q, limit: 20 })}`),
   deals: (accountId: string) => get<{ deals: { id: string; name: string }[] }>(`/deals${qs({ account: accountId, limit: 200 })}`),
+}
+
+export type OrderStatus = 'draft' | 'confirmed' | 'cancelled'
+export type InvoiceState = 'draft' | 'awaiting_approval' | 'approved' | 'posted' | 'voided'
+
+export interface OrderInvoice {
+  entityId: string
+  documentId: string
+  /** Null if accounting no longer holds the document. */
+  status: InvoiceState | null
+  number: string | null
+  totalMinor: string | null
+}
+
+export interface SalesOrder {
+  id: string
+  number: string | null
+  status: OrderStatus
+  account: { id: string; name: string | null }
+  deal: { id: string; name: string | null } | null
+  quote: { id: string; number: string | null } | null
+  orderedOn: string
+  memo: string | null
+  lineCount: number
+  totalMinor: string
+  invoice: OrderInvoice | null
+  isSample: boolean
+  version: number
+  createdAt: string
+  updatedAt: string
+  canEdit: boolean
+  canInvoice: boolean
+  lines?: QuoteLine[]
+}
+
+export interface OrderBody {
+  dealId: string | null
+  orderedOn: string
+  memo: string | null
+  lines: QuoteLineBody[]
+}
+
+export interface InvoiceBody {
+  requestId: string
+  entityId: string
+  entryOn: string
+  dueOn?: string
+  taxCode?: string
+  memo?: string
+}
+
+export type InvoicedFilter = 'yes' | 'no'
+export type OrderMove = 'confirm' | 'cancel'
+
+export const ordersApi = {
+  list: (f: { q?: string; status?: OrderStatus; invoiced?: InvoicedFilter; offset?: number }) =>
+    get<{ orders: SalesOrder[]; total: number }>(`/operations/sales-orders${qs({ ...f, limit: QUOTE_PAGE_SIZE })}`),
+  get: (id: string) => get<{ order: SalesOrder }>(`/operations/sales-orders/${id}`),
+  create: (body: Omit<OrderBody, 'orderedOn'> & { orderedOn?: string; requestId: string; accountId: string }) => post<{ order: SalesOrder }>('/operations/sales-orders', body),
+  fromQuote: (body: { requestId: string; quoteId: string; orderedOn?: string }) => post<{ order: SalesOrder }>('/operations/sales-orders', body),
+  replace: (id: string, version: number, body: OrderBody) => put<{ order: SalesOrder }>(`/operations/sales-orders/${id}`, { version, ...body }),
+  move: (id: string, version: number, move: OrderMove) => post<{ order: SalesOrder }>(`/operations/sales-orders/${id}/${move}`, { version }),
+  invoice: (id: string, body: InvoiceBody) => post<{ order: SalesOrder }>(`/operations/sales-orders/${id}/invoice`, body),
 }

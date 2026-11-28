@@ -6,9 +6,12 @@ import { SampleBadge } from '@/components/ui/Chip'
 import { ConflictNote } from '@/components/ui/ConflictNote'
 import { Dialog } from '@/components/ui/Dialog'
 import { ErrorState, Loading } from '@/components/ui/States'
+import { navigate } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useVersionedSave } from '@/lib/useVersionedSave'
+import { useCaps } from '@/store/useAuthStore'
 import { quotesApi, type Quote, type QuoteMove } from './api'
+import { OrderDialog } from './OrderDialog'
 import { QuoteDialog } from './QuoteDialog'
 import { quoteStatusLabel } from './quoteMath'
 import { QuoteStatusPill } from './QuoteStatusPill'
@@ -23,6 +26,8 @@ export function QuoteDetailDialog({ id, onClose, onChanged }: { id: string; onCl
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState<'send' | 'cancel' | null>(null)
   const [stale, setStale] = useState(false)
+  const [ordering, setOrdering] = useState(false)
+  const caps = useCaps()
   const save = useVersionedSave<Quote>(`quote-move:${id}`, 'Quote')
 
   const quote = shown ?? load.data
@@ -66,6 +71,21 @@ export function QuoteDetailDialog({ id, onClose, onChanged }: { id: string; onCl
           </div>
         </div>
       </Dialog>
+    )
+  }
+
+  if (ordering && quote) {
+    return (
+      <OrderDialog
+        quoteId={quote.id}
+        onClose={() => setOrdering(false)}
+        onSaved={(o) => {
+          setOrdering(false)
+          onChanged('Saved the draft order.')
+          onClose()
+          navigate({ page: 'operations', tab: 'orders', id: o.id })
+        }}
+      />
     )
   }
 
@@ -210,6 +230,16 @@ export function QuoteDetailDialog({ id, onClose, onChanged }: { id: string; onCl
                   </Button>
                 )}
               </>
+            ) : null}
+            {quote.status === 'accepted' && quote.orderId ? (
+              <Button onClick={() => { onClose(); navigate({ page: 'operations', tab: 'orders', id: quote.orderId! }) }}>
+                Open its order
+              </Button>
+            ) : null}
+            {quote.canEdit && quote.status === 'accepted' && !quote.orderId && caps?.salesWrite ? (
+              <Button variant="primary" onClick={() => setOrdering(true)}>
+                Create order
+              </Button>
             ) : null}
             <Button onClick={onClose}>Close</Button>
           </div>

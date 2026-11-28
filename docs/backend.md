@@ -38,6 +38,8 @@ Express 5, Helmet and strict Zod schemas on PostgreSQL 15+ (PGlite for local wor
 | `operations_counters` | One row per kind (quote, sales_order, purchase_order, goods_receipt): last number given, same upsert as the document counters (migration 012) |
 | `quotes` | Account, optional deal, request id and hash (unique with creator), status draft, sent, accepted, rejected or cancelled, number (null until sent), valid until, memo, version, is_sample. Triggers: after draft only status moves, a send needs a number and a line, DELETE and TRUNCATE refused (migration 012) |
 | `quote_lines` | Line number 1 to 50, optional item, description, quantity in thousandths, unit price and line total in centavos. The database checks total times 1000 equals quantity times price, so nothing is rounded. A trigger lets lines change only while the quote is a draft (migration 012) |
+| `sales_orders` | Account, optional deal, optional quote (unique), request id and hash (unique with creator), status draft, confirmed or cancelled, number (null until confirmed), order date, memo, invoice entity and invoice document (unique, set together once, only on a confirmed order), version, is_sample. Triggers: insert only as a draft at version 1, drafts edit deal, date and memo, confirm needs a line and the counter's number, a confirmed order is frozen except the invoice link, an invoiced order cannot be cancelled, no DELETE or TRUNCATE (migration 013) |
+| `sales_order_lines` | Same shape and exact total check as `quote_lines`, a snapshot of the quote or entered directly. A trigger lets lines change only while the parent is a draft |
 
 `employee_subtree(id)` returns everyone below an employee. Team scopes use it.
 

@@ -60,7 +60,7 @@ describe('every tab and detail screen', () => {
   const ID = (kind: number, n: number) => `${kind.toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
   const hashes = [
     ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
-    '#/operations/items', '#/operations/quotes', '#/operations/suppliers',
+    '#/operations/items', '#/operations/quotes', '#/operations/orders', '#/operations/suppliers',
     '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
     `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
   ]

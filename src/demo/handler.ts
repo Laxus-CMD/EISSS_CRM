@@ -267,10 +267,28 @@ export function createHandler(demo: Demo = buildDemo()) {
         return one ? ok({ quote: one }) : missing
       }
       const status = q.get('status')
-      const list = rows.filter((x) => has([x.account.name, x.memo, x.number], q.get('q')) &&
+      const ordered = q.get('ordered')
+      const list = rows.filter((x) => has([x.account.name, x.memo, x.number], q.get('q')) && (!ordered || (ordered === 'yes') === Boolean(x.orderId)) &&
         (!status || (status === 'expired' ? x.expired : x.status === status && !(status === 'sent' && x.expired))))
         .map(({ lines: _lines, ...row }) => row)
       return ok({ quotes: page(list, q), total: list.length })
+    }
+
+    if (path === '/operations/sales-orders' || (m = /^\/operations\/sales-orders\/([0-9a-f-]{36})$/.exec(path))) {
+      if (!caps.salesRead || caps.accountsRead === 'none') return denied
+      const rows = demo.orders.filter((x) => accountVisible(x.account.id)).map((x) => ({
+        ...x, canEdit: caps.salesWrite && x.status === 'draft', canInvoice: caps.journalPost && x.status === 'confirmed' && !x.invoice,
+      }))
+      if (m) {
+        const one = rows.find((x) => x.id === m![1])
+        return one ? ok({ order: one }) : missing
+      }
+      const status = q.get('status')
+      const invoiced = q.get('invoiced')
+      const list = rows.filter((x) => has([x.account.name, x.memo, x.number], q.get('q')) && (!status || x.status === status) &&
+        (!invoiced || (invoiced === 'yes') === Boolean(x.invoice)))
+        .map(({ lines: _lines, ...row }) => row)
+      return ok({ orders: page(list, q), total: list.length })
     }
 
     return fail(404, NOT_IN_DEMO)

@@ -8,7 +8,7 @@ import type { Account, Contact } from '@/features/accounts/api'
 import type { AuditEvent, UserRecord } from '@/features/admin/api'
 import type { Activity, ActivityKind, Deal, Lead, Stage } from '@/features/crm/api'
 import type { Department, Employee } from '@/features/employees/api'
-import type { Item, Quote, QuoteLine, QuoteStatus } from '@/features/operations/api'
+import type { Item, Quote, QuoteLine, QuoteStatus, SalesOrder } from '@/features/operations/api'
 import type { Role } from '@shared/access'
 import type { ChartAccount, Classification, Mapping, TaxRate } from '@/features/accounting/Config'
 import type { DocumentDetail } from '@/features/accounting/documentsApi'
@@ -23,7 +23,7 @@ export const addDays = (date: string, n: number): string => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
-const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19 }
+const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20 }
 /** A UUID-shaped id, because the router only reads ids of that shape. */
 const uid = (kind: keyof typeof KIND, n: number) => `${KIND[kind].toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -52,6 +52,7 @@ export interface Demo {
   documents: DemoDoc[]
   items: Item[]
   quotes: Quote[]
+  orders: SalesOrder[]
   audit: AuditEvent[]
 }
 
@@ -376,9 +377,36 @@ export function buildDemo(now: Date = new Date()): Demo {
       id: uid('quote', i + 1), number: q.number, status: q.status, expired: q.status === 'sent' && valid < today,
       account: { id: uid('account', q.account), name: ACCOUNTS[q.account - 1]!.name }, deal: q.deal ? { id: uid('deal', q.deal), name: DEALS[q.deal - 1]!.name } : null,
       validUntil: valid, memo: q.memo, lineCount: lines.length, totalMinor: String(lines.reduce((s, l) => s + BigInt(l.lineTotalMinor), 0n)),
-      isSample: true, version: 1, createdAt: at(40 - i), updatedAt: at(10), canEdit: q.status === 'draft', lines,
+      isSample: true, version: 1, createdAt: at(40 - i), updatedAt: at(10), canEdit: q.status === 'draft', orderId: null, lines,
     }
   })
+
+  // Orders: one from the accepted quote, invoiced into a posted invoice, with the other states around it.
+  const invoiceOf = (memo: string) => documents.find((d) => d.kind === 'invoice' && d.memo === memo)!
+  const ORDERS: { number: string | null; status: SalesOrder['status']; account: number; deal: number | null; quote: number | null; memo: string; invoiceMemo?: string; lines: [item: number, qtyUnits: number][] }[] = [
+    { number: null, status: 'draft', account: 3, deal: 3, quote: null, memo: 'Draft for the new store', lines: [[2, 2]] },
+    { number: '1', status: 'confirmed', account: 2, deal: 2, quote: 4, memo: 'Uniform order', invoiceMemo: 'Uniform order, first batch', lines: [[5, 120], [7, 2]] },
+    { number: '2', status: 'confirmed', account: 1, deal: 1, quote: null, memo: 'Freezer bins, ready to invoice', lines: [[1, 10]] },
+    { number: '3', status: 'confirmed', account: 5, deal: 5, quote: null, memo: 'Banquet follow-on', invoiceMemo: 'Draft: banquet follow-on', lines: [[9, 20]] },
+    { number: '4', status: 'confirmed', account: 4, deal: 4, quote: null, memo: 'Pharmacy packaging', invoiceMemo: 'Billed in error', lines: [[3, 10]] },
+    { number: null, status: 'cancelled', account: 6, deal: null, quote: null, memo: 'Withdrawn before confirming', lines: [[2, 1]] },
+  ]
+  const orders: SalesOrder[] = ORDERS.map((o, i) => {
+    const lines: QuoteLine[] = o.lines.map(([itemNo, units], n) => {
+      const it = ITEMS[itemNo - 1]!
+      return { lineNo: n + 1, itemId: uid('item', itemNo), itemSku: it.sku, description: it.name, quantityMilli: String(units * 1000), unitPriceMinor: it.price ?? 0, lineTotalMinor: String(BigInt(units) * BigInt(it.price ?? 0)) }
+    })
+    const doc = o.invoiceMemo ? invoiceOf(o.invoiceMemo) : null
+    return {
+      id: uid('order', i + 1), number: o.number, status: o.status,
+      account: { id: uid('account', o.account), name: ACCOUNTS[o.account - 1]!.name }, deal: o.deal ? { id: uid('deal', o.deal), name: DEALS[o.deal - 1]!.name } : null,
+      quote: o.quote ? { id: uid('quote', o.quote), number: QUOTES[o.quote - 1]!.number } : null,
+      orderedOn: addDays(today, -12 + i), memo: o.memo, lineCount: lines.length, totalMinor: String(lines.reduce((t, l) => t + BigInt(l.lineTotalMinor), 0n)),
+      invoice: doc ? { entityId: doc.entityId, documentId: doc.id, status: doc.status, number: doc.number, totalMinor: doc.totalMinor } : null,
+      isSample: true, version: 1, createdAt: at(30 - i), updatedAt: at(8), canEdit: o.status === 'draft', canInvoice: o.status === 'confirmed' && !doc, lines,
+    }
+  })
+  for (const o of orders) if (o.quote) quotes.find((x) => x.id === o.quote!.id)!.orderId = o.id
 
   const audit: AuditEvent[] = [
     ['user.created', 'user', uid('user', 20), { email: 'sam.admin@demo.example' }, 20],
@@ -396,5 +424,5 @@ export function buildDemo(now: Date = new Date()): Demo {
     changes: changes as Record<string, unknown>, ip: '203.0.113.7', actorId: uid('user', i % 2 ? 4 : 20), actorName: i % 2 ? 'Ben Cruz' : 'Sam Admin', actorEmail: i % 2 ? 'ben.cruz@demo.example' : 'sam.admin@demo.example',
   }))
 
-  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, quotes, audit }
+  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, quotes, orders, audit }
 }

@@ -11,6 +11,7 @@ const listQuery = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.enum([...QUOTE_STATUSES, 'expired']).optional(),
   account: uuid.optional(),
+  ordered: z.enum(['yes', 'no']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 })
@@ -38,7 +39,7 @@ export function quoteRoutes(db: Db, config: Config): Router {
 
   router.get('/', async (req, res) => {
     const q = parse(listQuery, req.query)
-    res.json(await listQuotes(db, actorOf(req), { status: q.status, accountId: q.account, pattern: likePattern(q.q), limit: q.limit, offset: q.offset }, today()))
+    res.json(await listQuotes(db, actorOf(req), { status: q.status, accountId: q.account, ordered: q.ordered === undefined ? undefined : q.ordered === 'yes', pattern: likePattern(q.q), limit: q.limit, offset: q.offset }, today()))
   })
 
   router.get('/:id', async (req, res) => {

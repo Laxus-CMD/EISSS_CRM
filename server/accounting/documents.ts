@@ -127,6 +127,30 @@ export async function readDocument(t: Queryable, entityId: string, id: string, l
   return doc
 }
 
+export interface DocumentState { status: DocumentStatus; number: string | null; totalMinor: string }
+
+/**
+ * For other modules: the live state of documents in one entity, in one query. A document that
+ * does not exist in the entity is missing from the answer. Read only, no row scope: callers pass
+ * ids they already hold through their own links.
+ */
+export async function documentStates(t: Queryable, entityId: string, ids: string[]): Promise<Map<string, DocumentState>> {
+  if (!ids.length) return new Map()
+  const { rows } = await t.query<{ id: string; status: DocumentStatus; number: string | null; totalMinor: string }>(
+    `SELECT id, ${statusSql} AS status, number::text AS number, total_minor::text AS "totalMinor"
+       FROM accounting_documents WHERE entity_id = $1 AND id = ANY($2::uuid[])`, [entityId, [...new Set(ids)]])
+  return new Map(rows.map(r => [r.id, { status: r.status, number: r.number, totalMinor: r.totalMinor }]))
+}
+
+/**
+ * For other modules: the id of the document this user created in this entity with this request ID,
+ * or null. Lets a caller tell a retry from a new request before it creates anything.
+ */
+export async function documentIdForRequest(t: Queryable, entityId: string, creator: string, requestId: string): Promise<string | null> {
+  const { rows } = await t.query<{ id: string }>('SELECT id FROM accounting_documents WHERE entity_id = $1 AND creator = $2 AND request_id = $3', [entityId, creator, requestId])
+  return rows[0]?.id ?? null
+}
+
 const settlementKinds = new Set(['receipt', 'payment'])
 const approvalKinds = new Set(['bill', 'receipt', 'payment'])
 

@@ -65,6 +65,13 @@ describe('module direction', () => {
     expect(probe("// import x from '../operations/items.ts'\n/* require('../operations/x') */")).toEqual([])
   })
 
+  it('lets operations import only the documents module of accounting', () => {
+    const files = sources(path.join(SERVER, 'operations'))
+    const imports = files.flatMap((f) => specifiers(f).filter((s) => /(^|\/)accounting(\/|$)/.test(s)).map((s) => ({ file: rel(f), s })))
+    expect(imports.length).toBeGreaterThan(0)
+    expect(imports.filter((i) => !/\/accounting\/documents\.ts$/.test(i.s))).toEqual([])
+  })
+
   it('never reads accounting tables from operations code', () => {
     const files = sources(path.join(SERVER, 'operations'))
     expect(files.length).toBeGreaterThan(2)

@@ -37,7 +37,7 @@ Binding design: [phase-4-design.md](phase-4-design.md). Receiving needs stock, s
 - [x] 4.1a Items: migration 011, the Phase 4 capabilities, `/api/operations/items`, the Operations page with an Items tab, and the milli quantity helper.
 - [x] 4.1b Supplier view: operations creates and edits supplier-only accounts (one SQL rule for accounts and contacts, deals and activities not widened) and a Suppliers tab.
 - [x] 4.2a Quotes: migration 012 (counters, quotes, lines, guard triggers), `/api/operations/quotes`, and a Quotes tab with create, edit draft, send, accept, reject and cancel. Numbers are internal references given at send.
-- [ ] 4.2b Sales orders and invoicing. A sales order becomes an invoice through accounting's server functions, once.
+- [x] 4.2b Sales orders and invoicing: migration 013 (orders, lines, guard triggers, one invoice link), `/api/operations/sales-orders`, an Orders tab, Create order on an accepted quote and an Invoice action for finance staff that makes one draft invoice through accounting's `createDocument` in the same transaction. Accounting gained `documentStates` and `documentIdForRequest`.
 - [ ] 4.3a Purchase orders with approval (the creator and submitter can't approve).
 - [ ] 4.4 Stock movements and stock on hand, in quantities. Stock value waits for the costing decision.
 - [ ] 4.3b Receiving and bills. Goods received become a bill through accounting's server functions, once.
@@ -98,7 +98,7 @@ The parallel run itself and the switch are the owner's job. They need real data.
 
 - Who approves purchase orders and any value threshold.
 - Over-receipt tolerance and closing a PO short.
-- Whether a voided invoice lets the order be invoiced again, and partial invoicing.
+- Whether a voided invoice lets the order be invoiced again, and partial invoicing. Both stay blocked for now: a voided invoice keeps the order linked and the order says a new invoice needs an owner decision.
 - Negative stock policy and who adjusts stock.
 - Stock outbound against orders, supplier returns, several locations, unit conversion.
 - Rounding of a line when quantity times price needs it.
