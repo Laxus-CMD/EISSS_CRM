@@ -8,6 +8,10 @@ import { useSaveStore } from '@/store/useSaveStore'
 import { fakeApi, meFor } from '@/test/fakeApi'
 
 const line = (over: Record<string, unknown> = {}) => ({
+  id: 'l0000000-0000-4000-8000-000000000001',
+  receivedMilli: '0',
+  remainingMilli: '2000',
+  tracksStock: false,
   lineNo: 1,
   itemId: null,
   itemSku: null,
@@ -21,6 +25,7 @@ const po = (over: Record<string, unknown> = {}) => ({
   id: 'p0000000-0000-4000-8000-000000000001',
   number: '1',
   status: 'submitted',
+  receiving: null,
   supplier: { id: 's1', name: 'Fixture Supplier' },
   orderedOn: '2026-11-01',
   expectedOn: '2026-12-01',
@@ -49,6 +54,7 @@ function api(roles: Role[], extra: Routes = {}) {
     'GET /auth/me': () => ({ json: meFor(roles) }),
     'GET /operations/purchase-orders': () => ({ json: { purchaseOrders: [po()], total: 1 } }),
     'GET /operations/purchase-orders/:id': () => ({ json: { purchaseOrder: po() } }),
+    'GET /operations/purchase-orders/:id/receipts': () => ({ json: { receipts: [] } }),
     'GET /operations/items': () => ({ json: { items: [], total: 0 } }),
     'GET /accounts': () => ({ json: { accounts: [{ id: 's1', name: 'Fixture Supplier' }], total: 1 } }),
     'GET /overview': () => ({ json: { generatedAt: '2026-11-28T01:00:00.000Z', counts: {}, actions: [] } }),
@@ -235,7 +241,7 @@ describe('detail and actions', () => {
   it('lets an approver who may decide approve after a confirm', async () => {
     const { calls } = api(['director'], {
       ...GET_ID(po({ canDecide: true })),
-      'POST /operations/purchase-orders/:id/approve': () => ({ json: { purchaseOrder: po({ status: 'approved', version: 3, decidedBy: 'me' }) } }),
+      'POST /operations/purchase-orders/:id/approve': () => ({ json: { purchaseOrder: po({ status: 'approved', receiving: 'open', version: 3, decidedBy: 'me' }) } }),
     })
     render(<App />)
     await open()
@@ -292,7 +298,7 @@ describe('detail and actions', () => {
 
   it('lets a writer cancel an approved order after a confirm', async () => {
     const { calls } = api(['operations'], {
-      ...GET_ID(po({ status: 'approved', canEdit: true })),
+      ...GET_ID(po({ status: 'approved', receiving: 'open', canEdit: true })),
       'POST /operations/purchase-orders/:id/cancel': () => ({ json: { purchaseOrder: po({ status: 'cancelled', version: 3 }) } }),
     })
     render(<App />)

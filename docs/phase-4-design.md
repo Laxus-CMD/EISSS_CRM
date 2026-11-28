@@ -79,7 +79,7 @@ server/operations/
 
 1. The business row (quote, order, PO, project) `FOR UPDATE`.
 2. Conversion: that row, then `createDocument` locks, then the document insert, then the link update.
-3. Receive: PO, PO lines by id, item advisory locks in hash order, movements, then the counter.
+3. Receive: PO, PO lines by id, item advisory locks in hash order, then the counter (taken when the receipt row is inserted, because the receipt carries its number and a movement needs a receipt line), the receipt and lines, then the movements. Changed in 4.3b.
 4. Tagging: the document `FOR UPDATE`, then the project `FOR SHARE`.
 5. Stock adjust: the item advisory lock, then the item row FOR SHARE (taken by the insert trigger). An item edit that changes `tracks_stock` or `uom` takes the advisory lock first, then the row FOR UPDATE, so the order is the same.
 

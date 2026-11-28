@@ -5,13 +5,14 @@ import type { Config } from '../config.ts'
 import type { Db } from '../db.ts'
 import { actorOf, forbidden, HttpError, parse } from '../http.ts'
 import { likePattern, uuid, version } from '../validation.ts'
-import { checkWritable, createPurchaseOrder, getPurchaseOrder, listPurchaseOrders, movePurchaseOrder, PO_STATUSES, poCreateInput, poUpdateInput, rejectInput, replacePurchaseOrder } from './purchasing.ts'
+import { checkWritable, createPurchaseOrder, getPurchaseOrder, listPurchaseOrders, movePurchaseOrder, PO_STATUSES, RECEIVING_STATES, poCreateInput, poUpdateInput, rejectInput, replacePurchaseOrder } from './purchasing.ts'
 
 const listQuery = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.enum(PO_STATUSES).optional(),
   supplier: uuid.optional(),
   decidable: z.enum(['yes']).optional(),
+  receiving: z.enum(RECEIVING_STATES).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 })
@@ -43,7 +44,7 @@ export function purchaseRoutes(db: Db, config: Config): Router {
 
   router.get('/', async (req, res) => {
     const q = parse(listQuery, req.query)
-    res.json(await listPurchaseOrders(db, actorOf(req), { status: q.status, supplierId: q.supplier, decidable: q.decidable === 'yes', pattern: likePattern(q.q), limit: q.limit, offset: q.offset }))
+    res.json(await listPurchaseOrders(db, actorOf(req), { status: q.status, receiving: q.receiving, supplierId: q.supplier, decidable: q.decidable === 'yes', pattern: likePattern(q.q), limit: q.limit, offset: q.offset }))
   })
 
   router.get('/:id', async (req, res) => {

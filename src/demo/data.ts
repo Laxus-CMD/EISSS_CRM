@@ -8,7 +8,7 @@ import type { Account, Contact } from '@/features/accounts/api'
 import type { AuditEvent, UserRecord } from '@/features/admin/api'
 import type { Activity, ActivityKind, Deal, Lead, Stage } from '@/features/crm/api'
 import type { Department, Employee } from '@/features/employees/api'
-import type { Item, PoStatus, PurchaseOrder, Quote, QuoteLine, QuoteStatus, SalesOrder, StockMovement } from '@/features/operations/api'
+import type { Item, PoLine, PoStatus, PurchaseOrder, Quote, QuoteLine, QuoteStatus, Receipt, SalesOrder, StockMovement } from '@/features/operations/api'
 import type { Role } from '@shared/access'
 import type { ChartAccount, Classification, Mapping, TaxRate } from '@/features/accounting/Config'
 import type { DocumentDetail } from '@/features/accounting/documentsApi'
@@ -23,7 +23,7 @@ export const addDays = (date: string, n: number): string => {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
-const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21, stock: 22 }
+const KIND = { user: 1, employee: 2, dept: 3, account: 4, contact: 5, lead: 6, stage: 7, deal: 8, activity: 9, item: 10, quote: 11, entity: 12, ledger: 13, doc: 14, journal: 15, period: 16, rate: 17, mapping: 18, audit: 19, order: 20, po: 21, stock: 22, poline: 23, receipt: 24 }
 /** A UUID-shaped id, because the router only reads ids of that shape. */
 const uid = (kind: keyof typeof KIND, n: number) => `${KIND[kind].toString(16).padStart(8, '0')}-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -55,6 +55,7 @@ export interface Demo {
   quotes: Quote[]
   orders: SalesOrder[]
   purchaseOrders: PurchaseOrder[]
+  receipts: Receipt[]
   audit: AuditEvent[]
 }
 
@@ -430,17 +431,43 @@ export function buildDemo(now: Date = new Date()): Demo {
     { number: '4', status: 'rejected', supplier: 12, memo: 'Printed uniforms', decider: 5, reason: 'Price is above the agreed rate. Ask for a new quote.', lines: [[5, 60]] },
     { number: '5', status: 'cancelled', supplier: 7, memo: 'Replaced by a larger order', lines: [[2, 2]] },
   ]
+  // Receipts: two partial deliveries against the approved barcode label order (number 3), the first with a bill.
+  const RECEIPTS: { po: number; number: string; ago: number; units: number; ref: string | null; billMemo?: string }[] = [
+    { po: 4, number: '1', ago: 6, units: 120, ref: 'SI-7781', billMemo: 'Approved: packaging restock' },
+    { po: 4, number: '2', ago: 2, units: 60, ref: null },
+  ]
+  const receivedUnits = (po: number, lineNo: number) => (lineNo === 1 ? RECEIPTS.filter((r) => r.po === po).reduce((t, r) => t + r.units, 0) : 0)
   const purchaseOrders: PurchaseOrder[] = POS.map((p, i) => {
-    const lines: QuoteLine[] = p.lines.map(([itemNo, units], n) => {
+    const lines: PoLine[] = p.lines.map(([itemNo, units], n) => {
       const it = ITEMS[itemNo - 1]!
-      return { lineNo: n + 1, itemId: uid('item', itemNo), itemSku: it.sku, description: it.name, quantityMilli: String(units * 1000), unitPriceMinor: it.price ?? 0, lineTotalMinor: String(BigInt(units) * BigInt(it.price ?? 0)) }
+      const got = receivedUnits(i + 1, n + 1) * 1000
+      return {
+        id: uid('poline', (i + 1) * 10 + n + 1), lineNo: n + 1, itemId: uid('item', itemNo), itemSku: it.sku, description: it.name, quantityMilli: String(units * 1000), unitPriceMinor: it.price ?? 0,
+        lineTotalMinor: String(BigInt(units) * BigInt(it.price ?? 0)), receivedMilli: String(got), remainingMilli: String(units * 1000 - got), tracksStock: it.track,
+      }
     })
+    const ordered = lines.reduce((t, l) => t + BigInt(l.quantityMilli), 0n)
+    const got = lines.reduce((t, l) => t + BigInt(l.receivedMilli), 0n)
     const sent = p.status !== 'draft' && !(p.status === 'cancelled' && !p.number)
     return {
       id: uid('po', i + 1), number: p.number, status: p.status, supplier: { id: uid('account', p.supplier), name: ACCOUNTS[p.supplier - 1]!.name },
       orderedOn: addDays(today, -10 + i), expectedOn: addDays(today, 7 + i), memo: p.memo, lineCount: lines.length, totalMinor: String(lines.reduce((t, l) => t + BigInt(l.lineTotalMinor), 0n)),
       submittedBy: sent ? uid('user', 6) : null, submittedAt: sent ? at(9 - i) : null, decidedBy: p.decider ? uid('user', p.decider) : null, decidedAt: p.decider ? at(5) : null,
+      receiving: p.status !== 'approved' ? null : got === 0n ? 'open' : got >= ordered ? 'received' : 'partial',
       rejectReason: p.reason ?? null, isSample: true, version: 1, createdBy: uid('user', 6), createdAt: at(12 - i), updatedAt: at(5), canEdit: false, canDecide: false, lines,
+    }
+  })
+
+  const receipts: Receipt[] = RECEIPTS.map((r, i) => {
+    const po = purchaseOrders[r.po - 1]!
+    const l = po.lines![0]!
+    const doc = r.billMemo ? documents.find((d) => d.kind === 'bill' && d.memo === r.billMemo)! : null
+    const net = String(BigInt(r.units) * BigInt(l.unitPriceMinor))
+    return {
+      id: uid('receipt', i + 1), number: r.number, po: { id: po.id, number: po.number, supplier: po.supplier }, receivedOn: addDays(today, -r.ago), receivedBy: uid('user', 6), memo: null,
+      supplierInvoiceRef: r.ref, totalMinor: net, isSample: true, version: doc ? 2 : 1, createdAt: at(r.ago), canBill: false,
+      bill: doc ? { entityId: doc.entityId, documentId: doc.id, status: doc.status, number: doc.number, totalMinor: doc.totalMinor } : null,
+      lines: [{ id: uid('receipt', 100 + i), lineNo: 1, poLineId: l.id, poLineNo: 1, itemId: l.itemId, itemSku: l.itemSku, description: l.description, quantityMilli: String(r.units * 1000), unitPriceMinor: l.unitPriceMinor, lineTotalMinor: net, stockIn: l.tracksStock }],
     }
   })
 
@@ -460,5 +487,5 @@ export function buildDemo(now: Date = new Date()): Demo {
     changes: changes as Record<string, unknown>, ip: '203.0.113.7', actorId: uid('user', i % 2 ? 4 : 20), actorName: i % 2 ? 'Ben Cruz' : 'Sam Admin', actorEmail: i % 2 ? 'ben.cruz@demo.example' : 'sam.admin@demo.example',
   }))
 
-  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, stockMovements, quotes, orders, purchaseOrders, audit }
+  return { today, me: { userId: uid('user', 1), employeeId: uid('employee', 1) }, employees, departments, users, accounts, contacts, stages, deals, leads, activities, entities, charts, periods, taxRates, mappings, journals, documents, items, stockMovements, quotes, orders, purchaseOrders, receipts, audit }
 }

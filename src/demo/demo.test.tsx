@@ -94,6 +94,40 @@ describe('the demo', () => {
     await expect(get('/operations/purchase-orders')).rejects.toMatchObject({ status: 403 })
   })
 
+  it('serves receipts with their bill state, and filters purchase orders by receiving state', async () => {
+    session.persona = 'finance_staff'
+    const approved = await get<{ purchaseOrders: { id: string; receiving: string | null; status: string }[] }>('/operations/purchase-orders?status=approved')
+    expect(approved.purchaseOrders).toHaveLength(1)
+    expect(approved.purchaseOrders[0]!.receiving).toBe('partial')
+    expect((await get<{ total: number }>('/operations/purchase-orders?receiving=partial')).total).toBe(1)
+    expect((await get<{ total: number }>('/operations/purchase-orders?receiving=open')).total).toBe(0)
+    expect((await get<{ total: number }>('/operations/purchase-orders?receiving=received')).total).toBe(0)
+    const { receipts } = await get<{ receipts: { id: string; number: string; canBill: boolean; bill: { status: string } | null; lines: { quantityMilli: string }[] }[] }>(
+      `/operations/purchase-orders/${approved.purchaseOrders[0]!.id}/receipts`,
+    )
+    expect(receipts.map((r) => r.number)).toEqual(['1', '2'])
+    expect(receipts[0]!.bill).toMatchObject({ status: 'approved' })
+    expect(receipts[1]).toMatchObject({ bill: null, canBill: true })
+    expect((await get<{ receipt: { id: string } }>(`/operations/receipts/${receipts[0]!.id}`)).receipt.id).toBe(receipts[0]!.id)
+    session.persona = 'sales_rep'
+    await expect(get(`/operations/receipts/${receipts[0]!.id}`)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('shows the receiving section on an approved purchase order, with its receipts and bill state', async () => {
+    session.persona = 'finance_staff'
+    window.location.hash = '#/operations/purchasing'
+    render(<DemoShell />)
+    const open = await screen.findByRole('button', { name: /Open purchase order 3/ })
+    await userEvent.click(open)
+    const dialog = await screen.findByRole('dialog')
+    const section = await within(dialog).findByRole('region', { name: 'Receiving' })
+    expect(await within(section).findByText('SI-7781', { exact: false })).toBeInTheDocument()
+    expect(within(section).getAllByText('Partly received').length).toBeGreaterThan(0)
+    expect(within(section).getByText('Approved')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Create bill for receipt 2' })).toBeInTheDocument()
+    expect(within(section).queryByRole('button', { name: 'Create bill for receipt 1' })).toBeNull()
+  })
+
   it('serves stock on hand as exact text with below reorder flags, and movements newest first', async () => {
     type Row = { itemId: string; sku: string; onHandMilli: string; belowReorder: boolean; archived: boolean }
     const all = await get<{ stock: Row[]; total: number }>('/operations/stock?includeZero=yes')

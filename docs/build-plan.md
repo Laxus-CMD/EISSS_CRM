@@ -40,7 +40,7 @@ Binding design: [phase-4-design.md](phase-4-design.md). Receiving needs stock, s
 - [x] 4.2b Sales orders and invoicing: migration 013 (orders, lines, guard triggers, one invoice link), `/api/operations/sales-orders`, an Orders tab, Create order on an accepted quote and an Invoice action for finance staff that makes one draft invoice through accounting's `createDocument` in the same transaction. Accounting gained `documentStates` and `documentIdForRequest`.
 - [x] 4.3a Purchase orders with approval: migration 014 (POs, lines, guard triggers, maker-checker CHECK), `/api/operations/purchase-orders`, a Purchasing tab with an Awaiting my approval filter. The creator and submitter cannot approve.
 - [x] 4.4 Stock movements and stock on hand, in quantities: migration 015 (append-only movements, item freeze trigger, negative stock refused), `/api/operations/stock`, a Stock tab, and `recordReceiptMovements` for 4.3b. Stock value waits for the costing decision.
-- [ ] 4.3b Receiving and bills. Goods received become a bill through accounting's server functions, once.
+- [x] 4.3b Receiving and bills: migration 016 (receipts, receipt lines, over-receipt and immutability triggers, the stock foreign key, the cancel guard), `receiving.ts` with `receiveGoods` and `billReceipt`, receiving status derived on the PO list and detail, a Receiving section with Receive goods and Create bill dialogs, and the demo. Goods received become one draft bill through accounting's server functions, once.
 - [ ] 4.5a Projects.
 - [ ] 4.5b Tagging bills and expenses to projects, with budget against actual cost from posted documents.
 - [ ] 4.6 Customer 360 orders, Overview items for operations, and Phase 4 docs.
@@ -97,7 +97,8 @@ The parallel run itself and the switch are the owner's job. They need real data.
 ### Phase 4 open questions
 
 - Who approves purchase orders and any value threshold.
-- Over-receipt tolerance and closing a PO short.
+- Over-receipt tolerance and closing a PO short (none allowed for now).
+- Reversing a wrong receipt, and billing a receipt of free goods (refused for now, receiving them is allowed).
 - Whether a voided invoice lets the order be invoiced again, and partial invoicing. Both stay blocked for now: a voided invoice keeps the order linked and the order says a new invoice needs an owner decision.
 - Negative stock policy and who adjusts stock.
 - Stock outbound against orders, supplier returns, several locations, unit conversion.

@@ -10,7 +10,7 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 
 ## Skipped tests
 
-28 tests in 11 files. Each block is named `on PostgreSQL` except the ledger one.
+34 tests in 12 files. Each block is named `on PostgreSQL` except the ledger one.
 
 ### Accounting
 
@@ -69,6 +69,19 @@ Tests run on in-memory PGlite by default. PGlite is single-connection, so it can
 | | serializes two parallel direct inserts on the trigger lock alone | Two raw SQL issues of 600 against 1000 on hand: one succeeds, one gets Not enough stock, no service lock involved |
 | | lets a direct insert and an item edit of the unit race without deadlock | A raw insert (advisory lock, then item row FOR SHARE) and an item edit of the unit (advisory lock, then row FOR UPDATE) share one lock order: no deadlock, and an item with a movement never ends with a changed unit |
 | | lets a first movement and a tracks_stock change race to one consistent outcome | The movement insert reads the item FOR SHARE and the item update locks it, so exactly one wins and an item with a movement never ends with tracking off |
+
+### Receiving
+
+| File | Test | What it proves |
+| --- | --- | --- |
+| `server/operations/receiving.test.ts` | never lets parallel receipts pass the ordered quantity | Seven parallel receipts of 1 against 4 ordered: four succeed, three get 409, and received ends at 4. The PO row lock and the PO line FOR UPDATE in the line trigger serialize them |
+| | gives parallel receipts unique gapless numbers | Eight parallel receipts take numbers N+1 to N+8 with no duplicate and no gap, because the counter row lock is held to commit |
+| | runs a receive and a stock adjustment over the same two items in opposite order without deadlock | `receiveGoods` and a hand-written adjust both take the stock lock of both items in hash order, then write in opposite order, six rounds, no deadlock error and exact on hand |
+| | makes one bill from parallel conversions of one receipt, with the same request ID | The receipt row lock serializes them: one 201 and four 200 with the same document, one audit entry |
+| | makes one bill from parallel conversions of one receipt, with different request IDs | One 201 and four 409, one document |
+| | lets exactly one of a receive and a cancel of an approved PO win | Both lock the PO row FOR UPDATE: a cancel with a receipt is refused, or a receive on a cancelled PO is refused, never both, repeated four times |
+
+Approve of a PO racing a receive does not apply: only an approved PO can be received and nothing un-approves it.
 
 ## Not covered by any test yet
 

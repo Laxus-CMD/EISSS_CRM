@@ -12,8 +12,9 @@ import { useVersionedSave } from '@/lib/useVersionedSave'
 import { useCaps } from '@/store/useAuthStore'
 import { posApi, type PoMove, type PurchaseOrder } from './api'
 import { PO_LABELS } from './poLabels'
-import { PoStatusPill } from './PoStatusPill'
+import { PoStatusPill, ReceivingPill } from './PoStatusPill'
 import { PurchaseOrderDialog } from './PurchaseOrderDialog'
+import { ReceivingSection } from './ReceivingSection'
 
 type Confirm = PoMove | 'reject'
 const PAST: Record<Confirm, string> = { submit: 'Submitted', approve: 'Approved', reject: 'Rejected', cancel: 'Cancelled' }
@@ -135,6 +136,11 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
               {save.error.message}
             </p>
           ) : null}
+          {po.status === 'approved' && po.receiving && po.receiving !== 'open' ? (
+            <p role="status" className="rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-[13px] text-muted">
+              Goods were received against this purchase order, so it cannot be cancelled.
+            </p>
+          ) : null}
           {blockedApprover ? (
             <p role="status" className="rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-[13px] text-muted">
               You created or submitted this purchase order, so another approver must decide it.
@@ -145,6 +151,7 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
               <dt className="text-xs text-muted">Status</dt>
               <dd className="flex items-center gap-1.5">
                 <PoStatusPill status={po.status} />
+                {po.receiving && po.receiving !== 'open' ? <ReceivingPill state={po.receiving} /> : null}
                 {po.isSample ? <SampleBadge /> : null}
               </dd>
             </div>
@@ -184,6 +191,16 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
                   <th scope="col" className="r">
                     Quantity
                   </th>
+                  {po.status === 'approved' ? (
+                    <>
+                      <th scope="col" className="r">
+                        Received
+                      </th>
+                      <th scope="col" className="r">
+                        Remaining
+                      </th>
+                    </>
+                  ) : null}
                   <th scope="col" className="r">
                     Agreed unit price
                   </th>
@@ -201,6 +218,12 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
                       {l.itemSku ? <span className="ml-1.5 text-xs text-muted">{l.itemSku}</span> : null}
                     </td>
                     <td className="r tabular-nums">{formatMilli(l.quantityMilli)}</td>
+                    {po.status === 'approved' ? (
+                      <>
+                        <td className="r tabular-nums">{formatMilli(l.receivedMilli)}</td>
+                        <td className="r tabular-nums">{formatMilli(l.remainingMilli)}</td>
+                      </>
+                    ) : null}
                     <td className="r num">{formatPeso(l.unitPriceMinor)}</td>
                     <td className="r num">{formatMinorText(l.lineTotalMinor)}</td>
                   </tr>
@@ -208,7 +231,7 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row" colSpan={4} className="r">
+                  <th scope="row" colSpan={po.status === 'approved' ? 6 : 4} className="r">
                     Total, no tax
                   </th>
                   <td className="r num font-semibold">{formatMinorText(po.totalMinor)}</td>
@@ -216,6 +239,20 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
               </tfoot>
             </table>
           </div>
+          {po.status === 'approved' ? (
+            <ReceivingSection
+              po={po}
+              onStale={() => {
+                // Fetch the order again without unmounting the open dialog.
+                void posApi.get(id).then((r) => setShown(r.purchaseOrder), () => {})
+              }}
+              onChanged={(message) => {
+                setShown(null)
+                load.reload()
+                onChanged(message)
+              }}
+            />
+          ) : null}
           <div className="flex flex-wrap justify-end gap-2">
             {po.canEdit && po.status === 'draft' ? (
               <>
@@ -228,7 +265,7 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
                 </Button>
               </>
             ) : null}
-            {po.canEdit && (po.status === 'submitted' || po.status === 'approved') ? (
+            {po.canEdit && (po.status === 'submitted' || (po.status === 'approved' && po.receiving === 'open')) ? (
               <Button variant="danger" disabled={save.busy} onClick={() => setConfirm('cancel')}>
                 Cancel order
               </Button>

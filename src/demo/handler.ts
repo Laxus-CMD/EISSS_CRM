@@ -312,6 +312,17 @@ export function createHandler(demo: Demo = buildDemo()) {
       return ok({ orders: page(list, q), total: list.length })
     }
 
+    if ((m = /^\/operations\/purchase-orders\/([0-9a-f-]{36})\/receipts$/.exec(path)) || (m = /^\/operations\/receipts\/([0-9a-f-]{36})$/.exec(path))) {
+      if (!caps.purchasingRead) return denied
+      const billable = (r: (typeof demo.receipts)[number]) => ({ ...r, canBill: caps.journalPost && !r.bill })
+      if (path.includes('/purchase-orders/')) {
+        if (!demo.purchaseOrders.some((p) => p.id === m![1])) return missing
+        return ok({ receipts: demo.receipts.filter((r) => r.po.id === m![1]).map(billable) })
+      }
+      const one = demo.receipts.find((r) => r.id === m![1])
+      return one ? ok({ receipt: billable(one) }) : missing
+    }
+
     if (path === '/operations/purchase-orders' || (m = /^\/operations\/purchase-orders\/([0-9a-f-]{36})$/.exec(path))) {
       if (!caps.purchasingRead) return denied
       const me = demo.me.userId
@@ -324,7 +335,7 @@ export function createHandler(demo: Demo = buildDemo()) {
       }
       const status = q.get('status')
       if (q.get('decidable') && !caps.purchasingApprove) return denied
-      const list = rows.filter((x) => has([x.supplier.name, x.memo, x.number], q.get('q')) && (!status || x.status === status) && (!q.get('decidable') || x.canDecide))
+      const list = rows.filter((x) => has([x.supplier.name, x.memo, x.number], q.get('q')) && (!status || x.status === status) && (!q.get('receiving') || (x.status === 'approved' && x.receiving === q.get('receiving'))) && (!q.get('decidable') || x.canDecide))
         .map(({ lines: _lines, ...row }) => row)
       return ok({ purchaseOrders: page(list, q), total: list.length })
     }

@@ -164,6 +164,19 @@ export const ordersApi = {
   invoice: (id: string, body: InvoiceBody) => post<{ order: SalesOrder }>(`/operations/sales-orders/${id}/invoice`, body),
 }
 
+export type ReceivingState = 'open' | 'partial' | 'received'
+
+/** A PO line. The receiving fields are summed from receipt lines, never stored. */
+export interface PoLine extends QuoteLine {
+  /** The PO line id. A receipt names its lines by it. */
+  id: string
+  /** Thousandths of a unit, as text. */
+  receivedMilli: string
+  remainingMilli: string
+  /** Receiving adds to stock for this line. */
+  tracksStock: boolean
+}
+
 export type PoStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled'
 
 export interface PurchaseOrder {
@@ -176,6 +189,8 @@ export interface PurchaseOrder {
   memo: string | null
   lineCount: number
   totalMinor: string
+  /** Derived from receipts. Null unless the PO is approved. */
+  receiving: ReceivingState | null
   submittedBy: string | null
   submittedAt: string | null
   decidedBy: string | null
@@ -190,7 +205,7 @@ export interface PurchaseOrder {
   canEdit: boolean
   /** The actor may approve or reject it now: submitted, and not made or submitted by them. */
   canDecide: boolean
-  lines?: QuoteLine[]
+  lines?: PoLine[]
 }
 
 export interface PoBody {
@@ -203,7 +218,7 @@ export interface PoBody {
 export type PoMove = 'submit' | 'approve' | 'cancel'
 
 export const posApi = {
-  list: (f: { q?: string; status?: PoStatus; decidable?: 'yes'; offset?: number }) =>
+  list: (f: { q?: string; status?: PoStatus; receiving?: ReceivingState; decidable?: 'yes'; offset?: number }) =>
     get<{ purchaseOrders: PurchaseOrder[]; total: number }>(`/operations/purchase-orders${qs({ ...f, limit: QUOTE_PAGE_SIZE })}`),
   get: (id: string) => get<{ purchaseOrder: PurchaseOrder }>(`/operations/purchase-orders/${id}`),
   create: (body: Omit<PoBody, 'orderedOn'> & { orderedOn?: string; requestId: string; supplierId: string }) => post<{ purchaseOrder: PurchaseOrder }>('/operations/purchase-orders', body),
@@ -257,4 +272,62 @@ export const stockApi = {
   movements: (itemId: string, offset = 0) =>
     get<{ item: StockRow; movements: StockMovement[]; total: number }>(`/operations/stock/items/${itemId}/movements${qs({ offset, limit: MOVEMENT_PAGE_SIZE })}`),
   post: (body: MovementBody) => post<{ movement: StockMovement; onHandMilli: string }>('/operations/stock/movements', body),
+}
+
+export interface ReceiptLine {
+  id: string
+  lineNo: number
+  poLineId: string
+  poLineNo: number
+  itemId: string | null
+  itemSku: string | null
+  description: string
+  quantityMilli: string
+  unitPriceMinor: number
+  /** Quantity times the agreed price, exact, as text. */
+  lineTotalMinor: string
+  stockIn: boolean
+}
+
+export type BillState = 'draft' | 'awaiting_approval' | 'approved' | 'posted' | 'voided'
+
+export interface Receipt {
+  id: string
+  number: string
+  po: { id: string; number: string | null; supplier: { id: string; name: string | null } }
+  receivedOn: string
+  receivedBy: string
+  memo: string | null
+  supplierInvoiceRef: string | null
+  totalMinor: string
+  bill: { entityId: string; documentId: string; status: BillState | null; number: string | null; totalMinor: string | null } | null
+  isSample: boolean
+  version: number
+  createdAt: string
+  /** Finance staff may make a bill from a receipt with none. */
+  canBill: boolean
+  lines: ReceiptLine[]
+}
+
+export interface ReceiveBody {
+  requestId: string
+  receivedOn: string
+  memo?: string
+  supplierInvoiceRef?: string
+  lines: { poLineId: string; quantityMilli: string }[]
+}
+
+export interface BillReceiptBody {
+  requestId: string
+  entityId: string
+  entryOn: string
+  dueOn?: string
+  taxCode?: string
+  memo?: string
+}
+
+export const receivingApi = {
+  list: (poId: string) => get<{ receipts: Receipt[] }>(`/operations/purchase-orders/${poId}/receipts`),
+  receive: (poId: string, body: ReceiveBody) => post<{ receipt: Receipt }>(`/operations/purchase-orders/${poId}/receipts`, body),
+  bill: (id: string, body: BillReceiptBody) => post<{ receipt: Receipt }>(`/operations/receipts/${id}/bill`, body),
 }

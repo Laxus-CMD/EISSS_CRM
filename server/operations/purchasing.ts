@@ -43,7 +43,18 @@ export interface PoLine {
   quantityMilli: string
   unitPriceMinor: number
   lineTotalMinor: string
+  /** The PO line id. A receipt names its lines by it. */
+  id: string
+  /** Total received so far on this line, thousandths as text. Never stored: summed from receipt lines. */
+  receivedMilli: string
+  /** Ordered minus received, thousandths as text. */
+  remainingMilli: string
+  /** The item tracks stock, so receiving adds to stock. False for no item, a service or an untracked item. */
+  tracksStock: boolean
 }
+
+export const RECEIVING_STATES = ['open', 'partial', 'received'] as const
+export type ReceivingState = (typeof RECEIVING_STATES)[number]
 
 export interface PurchaseOrderRecord {
   id: string
@@ -56,6 +67,8 @@ export interface PurchaseOrderRecord {
   memo: string | null
   lineCount: number
   totalMinor: string
+  /** Derived from receipt lines against ordered quantities, never stored. Null unless the PO is approved. */
+  receiving: ReceivingState | null
   submittedBy: string | null
   submittedAt: string | null
   /** Who decided, for an approval or a rejection. The status says which. */
@@ -84,6 +97,8 @@ interface Row {
   memo: string | null
   line_count: number
   total_minor: string
+  ordered_milli: string
+  received_milli: string
   submitted_by: string | null
   submitted_at: Date | null
   approved_by: string | null
@@ -96,10 +111,28 @@ interface Row {
   updated_at: Date
 }
 
+/** Ordered and received quantities of a PO, summed. Receiving status is derived from these, never stored. */
+const ORDERED_N = `(SELECT coalesce(sum(l.quantity_milli), 0) FROM purchase_order_lines l WHERE l.purchase_order_id = p.id)`
+const RECEIVED_N = `(SELECT coalesce(sum(rl.quantity_milli), 0) FROM goods_receipt_lines rl JOIN goods_receipts gr ON gr.id = rl.receipt_id WHERE gr.po_id = p.id)`
+
+function receivingOf(r: Pick<Row, 'status' | 'ordered_milli' | 'received_milli'>): ReceivingState | null {
+  if (r.status !== 'approved') return null
+  const received = BigInt(r.received_milli)
+  if (received === 0n) return 'open'
+  return received >= BigInt(r.ordered_milli) ? 'received' : 'partial'
+}
+
+const RECEIVE_WHERE: Record<ReceivingState, string> = {
+  open: `${RECEIVED_N} = 0`,
+  partial: `${RECEIVED_N} > 0 AND ${RECEIVED_N} < ${ORDERED_N}`,
+  received: `${RECEIVED_N} >= ${ORDERED_N}`,
+}
+
 const SELECT = `SELECT p.id, p.number::text AS number, p.status, p.supplier_id,
                        to_char(p.ordered_on, 'YYYY-MM-DD') AS ordered_on, to_char(p.expected_on, 'YYYY-MM-DD') AS expected_on, p.memo,
                        (SELECT count(*)::int FROM purchase_order_lines l WHERE l.purchase_order_id = p.id) AS line_count,
                        (SELECT coalesce(sum(l.line_total_minor), 0)::text FROM purchase_order_lines l WHERE l.purchase_order_id = p.id) AS total_minor,
+                       ${ORDERED_N}::text AS ordered_milli, ${RECEIVED_N}::text AS received_milli,
                        p.submitted_by, p.submitted_at, p.approved_by, p.approved_at, p.reject_reason,
                        p.is_sample, p.version, p.created_by, p.created_at, p.updated_at
                   FROM purchase_orders p JOIN accounts a ON a.id = p.supplier_id`
@@ -121,6 +154,7 @@ function toRecord(actor: Actor, r: Row, names: Map<string, string>): PurchaseOrd
     memo: r.memo,
     lineCount: r.line_count,
     totalMinor: r.total_minor,
+    receiving: receivingOf(r),
     submittedBy: r.submitted_by,
     submittedAt: iso(r.submitted_at),
     decidedBy: r.approved_by,
@@ -138,6 +172,8 @@ function toRecord(actor: Actor, r: Row, names: Map<string, string>): PurchaseOrd
 
 export interface PoFilter {
   status?: PoStatus
+  /** Approved POs by receiving state, worked out from receipt lines. */
+  receiving?: ReceivingState
   supplierId?: string
   /** Only POs this actor may approve or reject now: submitted, and not made or submitted by them. */
   decidable?: boolean
@@ -151,6 +187,7 @@ function where(actor: Actor, p: Params, f: Omit<PoFilter, 'limit' | 'offset'>): 
   return [
     'true',
     ...(f.status ? [`p.status = ${p.add(f.status)}`] : []),
+    ...(f.receiving ? [`p.status = 'approved' AND ${RECEIVE_WHERE[f.receiving]}`] : []),
     ...(f.supplierId ? [`p.supplier_id = ${p.add(f.supplierId)}`] : []),
     ...(f.decidable ? [`p.status = 'submitted' AND p.created_by <> ${p.add(actor.userId)} AND p.submitted_by <> ${p.add(actor.userId)}`] : []),
     ...(f.pattern ? [`(a.name ILIKE ${p.add(f.pattern)} OR p.number::text ILIKE ${p.add(f.pattern)})`] : []),
@@ -173,17 +210,25 @@ export async function listPurchaseOrders(t: Queryable, actor: Actor, f: PoFilter
 }
 
 async function readRow(t: Queryable, id: string, lock: boolean): Promise<Row> {
-  const { rows } = await t.query<Row>(`${SELECT} WHERE p.id = $1${lock ? ' FOR UPDATE OF p' : ''}`, [id])
+  if (lock) {
+    // The lock is its own statement. The record, with its derived receiving state, is read in a second statement
+    // that takes its snapshot after the lock is held, so a receipt committed while we waited is counted.
+    const { rows: locked } = await t.query('SELECT 1 FROM purchase_orders WHERE id = $1 FOR UPDATE', [id])
+    if (!locked[0]) throw notFound('purchase order')
+  }
+  const { rows } = await t.query<Row>(`${SELECT} WHERE p.id = $1`, [id])
   if (!rows[0]) throw notFound('purchase order')
   return rows[0]
 }
 
 async function readLines(t: Queryable, id: string): Promise<PoLine[]> {
   const { rows } = await t.query<{
-    line_no: number; item_id: string | null; sku: string | null; description: string; quantity_milli: string; unit_price_minor: string; line_total_minor: string
+    id: string; line_no: number; item_id: string | null; sku: string | null; tracks_stock: boolean | null; description: string; quantity_milli: string
+    unit_price_minor: string; line_total_minor: string; received_milli: string
   }>(
-    `SELECT l.line_no, l.item_id, i.sku, l.description, l.quantity_milli::text AS quantity_milli, l.unit_price_minor::text AS unit_price_minor,
-            l.line_total_minor::text AS line_total_minor
+    `SELECT l.id, l.line_no, l.item_id, i.sku, i.tracks_stock, l.description, l.quantity_milli::text AS quantity_milli, l.unit_price_minor::text AS unit_price_minor,
+            l.line_total_minor::text AS line_total_minor,
+            (SELECT coalesce(sum(rl.quantity_milli), 0)::text FROM goods_receipt_lines rl WHERE rl.po_line_id = l.id) AS received_milli
        FROM purchase_order_lines l LEFT JOIN items i ON i.id = l.item_id WHERE l.purchase_order_id = $1 ORDER BY l.line_no`,
     [id],
   )
@@ -195,6 +240,10 @@ async function readLines(t: Queryable, id: string): Promise<PoLine[]> {
     quantityMilli: r.quantity_milli,
     unitPriceMinor: Number(r.unit_price_minor),
     lineTotalMinor: r.line_total_minor,
+    id: r.id,
+    receivedMilli: r.received_milli,
+    remainingMilli: (BigInt(r.quantity_milli) - BigInt(r.received_milli)).toString(),
+    tracksStock: r.tracks_stock === true,
   }))
 }
 
@@ -315,8 +364,8 @@ export const SELF_DECISION_MESSAGE = 'You cannot approve or reject a purchase or
 /**
  * A status move with a version check, on a row locked FOR UPDATE, so approve racing cancel has
  * exactly one winner. Submitting gives the number from operations_counters as the last write, so a
- * failure earlier never leaves a gap. Cancelling a draft takes no number. Slice 4.3b adds the
- * refusal to cancel an approved PO once anything is received.
+ * failure earlier never leaves a gap. Cancelling a draft takes no number. An approved PO with
+ * anything received cannot be cancelled (here and in the database).
  */
 export async function movePurchaseOrder(t: Queryable, actor: Actor, id: string, v: number, move: Move, reason?: string, ip?: string) {
   if (move === 'approve' || move === 'reject') {
@@ -328,6 +377,11 @@ export async function movePurchaseOrder(t: Queryable, actor: Actor, id: string, 
   if (before.version !== v) throw conflict(before, 'purchase order')
   if (!FROM[move].includes(before.status)) {
     throw new HttpError(409, `A ${before.status} purchase order cannot be ${TARGET[move]}.`, { current: before })
+  }
+  // The record was read after the PO row lock, in its own statement, and a receipt takes the same lock first, so a
+  // receipt cannot appear between this check and the commit. The trigger in migration 016 is the backstop.
+  if (move === 'cancel' && before.receiving && before.receiving !== 'open') {
+    throw new HttpError(409, 'Goods were received against this purchase order, so it cannot be cancelled.', { current: before })
   }
   const changes: Record<string, unknown> = { status: [before.status, TARGET[move]], totalMinor: before.totalMinor }
   if (move === 'submit') {
@@ -357,7 +411,13 @@ export async function movePurchaseOrder(t: Queryable, actor: Actor, id: string, 
     if (move === 'reject') changes.rejectReason = [null, reason]
     if (before.number) changes.number = before.number
   } else {
-    await t.query('UPDATE purchase_orders SET status = $2, version = version + 1, updated_at = now() WHERE id = $1', [id, TARGET[move]])
+    try {
+      await t.query('UPDATE purchase_orders SET status = $2, version = version + 1, updated_at = now() WHERE id = $1', [id, TARGET[move]])
+    } catch (e) {
+      // The 016 trigger refuses a cancel once a receipt exists, with its own SQLSTATE.
+      if ((e as { code?: string }).code === 'P0409') throw new HttpError(409, 'Goods were received against this purchase order, so it cannot be cancelled.')
+      throw e
+    }
     if (before.number) changes.number = before.number
   }
   await audit(t, { action: `purchase_order.${TARGET[move]}`, actorId: actor.userId, targetType: 'purchase_order', targetId: id, changes, ip })

@@ -11,15 +11,16 @@ import { useDebounced } from '@/lib/useDebounced'
 import { useLoad } from '@/lib/useLoad'
 import { useCaps } from '@/store/useAuthStore'
 import { useUiStore } from '@/store/useUiStore'
-import { QUOTE_PAGE_SIZE, posApi, type PoStatus } from './api'
-import { PO_LABELS } from './poLabels'
-import { PoStatusPill } from './PoStatusPill'
+import { QUOTE_PAGE_SIZE, posApi, type PoStatus, type ReceivingState } from './api'
+import { PO_LABELS, RECEIVING_LABELS } from './poLabels'
+import { PoStatusPill, ReceivingPill } from './PoStatusPill'
 import { PurchaseOrderDetailDialog } from './PurchaseOrderDetailDialog'
 import { PurchaseOrderDialog } from './PurchaseOrderDialog'
 
-type Filter = 'all' | 'mine' | PoStatus
+type Filter = 'all' | 'mine' | PoStatus | `receiving:${ReceivingState}`
 
 const STATUS_FILTERS: PoStatus[] = ['draft', 'submitted', 'approved', 'rejected', 'cancelled']
+const RECEIVING_FILTERS: ReceivingState[] = ['open', 'partial', 'received']
 
 export function PurchasingTab() {
   const caps = useCaps()
@@ -36,9 +37,17 @@ export function PurchasingTab() {
     { value: 'all', label: 'All' },
     ...(canApprove ? [{ value: 'mine' as const, label: 'Awaiting my approval' }] : []),
     ...STATUS_FILTERS.map((s) => ({ value: s, label: PO_LABELS[s] })),
+    ...RECEIVING_FILTERS.map((s) => ({ value: `receiving:${s}` as const, label: RECEIVING_LABELS[s] })),
   ]
   const list = useLoad(
-    () => posApi.list({ q: search, status: filter === 'all' || filter === 'mine' ? undefined : filter, decidable: filter === 'mine' ? 'yes' : undefined, offset }),
+    () =>
+      posApi.list({
+        q: search,
+        status: filter === 'all' || filter === 'mine' || filter.startsWith('receiving:') ? undefined : (filter as PoStatus),
+        receiving: filter.startsWith('receiving:') ? (filter.slice('receiving:'.length) as ReceivingState) : undefined,
+        decidable: filter === 'mine' ? 'yes' : undefined,
+        offset,
+      }),
     `pos:${search}:${filter}:${offset}`,
   )
   const total = list.state === 'ready' ? list.data.total : null
@@ -89,7 +98,7 @@ export function PurchasingTab() {
               Showing {offset + 1} to {offset + list.data.purchaseOrders.length} of {list.data.total} purchase orders
             </p>
             <div className="overflow-x-auto">
-              <table className="dt min-w-[720px]">
+              <table className="dt min-w-[820px]">
                 <thead>
                   <tr>
                     <th scope="col">Internal reference</th>
@@ -99,6 +108,7 @@ export function PurchasingTab() {
                       Total
                     </th>
                     <th scope="col">Status</th>
+                    <th scope="col">Receiving</th>
                     <th scope="col" className="r">
                       Actions
                     </th>
@@ -119,6 +129,7 @@ export function PurchasingTab() {
                           {x.isSample ? <SampleBadge /> : null}
                         </span>
                       </td>
+                      <td>{x.receiving ? <ReceivingPill state={x.receiving} /> : <span className="text-faint">Not yet</span>}</td>
                       <td className="r">
                         <Button size="sm" aria-label={`Open purchase order ${x.number ?? `draft for ${x.supplier.name ?? 'supplier'}`}`} onClick={() => setOpenId(x.id)}>
                           Open

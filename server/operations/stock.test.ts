@@ -44,6 +44,22 @@ async function put(itemId: string, qty: string) {
   if (res.status !== 201) throw new Error(`put ${res.status} ${JSON.stringify(res.json)}`)
   return res.json
 }
+
+// Real receipt lines, made through the API on untracked goods, so stock tests can point movements at them.
+async function realLines(count: number): Promise<string[]> {
+  const approver = byRole.finance_approver
+  const supplier = (await ops.as.post('/accounts', { name: `Stock supplier ${++skuN}`, isCustomer: false, isSupplier: true })).json.account.id as string
+  const lines = Array.from({ length: count }, (_, i) => ({ description: `Line ${i + 1}`, quantityMilli: '1000', unitPriceMinor: 1000 }))
+  const po = (await ops.as.post('/operations/purchase-orders', { requestId: uid(), supplierId: supplier, lines })).json.purchaseOrder
+  const sub = (await ops.as.post(`/operations/purchase-orders/${po.id}/submit`, { version: po.version })).json.purchaseOrder
+  const apr = await approver.as.post(`/operations/purchase-orders/${po.id}/approve`, { version: sub.version })
+  if (apr.status !== 200) throw new Error(`approve ${apr.status}`)
+  const rec = await ops.as.post(`/operations/purchase-orders/${po.id}/receipts`, {
+    requestId: uid(), receivedOn: today, lines: apr.json.purchaseOrder.lines.map((l: { id: string }) => ({ poLineId: l.id, quantityMilli: '1000' })),
+  })
+  if (rec.status !== 201) throw new Error(`receive ${rec.status} ${JSON.stringify(rec.json)}`)
+  return rec.json.receipt.lines.map((l: { id: string }) => l.id)
+}
 const onHand = async (itemId: string) => (await h.db.query<{ n: string }>('SELECT coalesce(sum(qty_delta_milli), 0)::text AS n FROM stock_movements WHERE item_id = $1', [itemId])).rows[0]!.n
 const insertSql = (itemId: string, kind: string, delta: string | number, over: { reason?: string | null; line?: string | null; on?: string } = {}) =>
   h.db.query(
@@ -225,7 +241,7 @@ describe('database rules', () => {
     await expect(insertSql(it1.id, 'receipt', 5, { reason: null })).rejects.toThrow()
     await expect(insertSql(it1.id, 'adjustment', 5, { line: uid() })).rejects.toThrow()
     await expect(insertSql(it1.id, 'sale', 5)).rejects.toThrow()
-    const line = uid()
+    const line = (await realLines(1))[0]!
     await insertSql(it1.id, 'receipt', 5, { line, reason: null })
     await expect(insertSql(it1.id, 'receipt', 5, { line, reason: null })).rejects.toThrow()
     expect(await onHand(it1.id)).toBe('5005')
@@ -285,7 +301,7 @@ describe('item lock after movements', () => {
 describe('recordReceiptMovements', () => {
   it('adds goods once per receipt line, audited, and is not a route', async () => {
     const it1 = await item()
-    const line = uid()
+    const line = (await realLines(1))[0]!
     const out = await h.db.tx((t) => recordReceiptMovement(t, opsActor, { itemId: it1.id, qtyMilli: '4000', receiptLineId: line, occurredOn: today, today }))
     expect(out.onHandMilli).toBe('4000')
     expect(out.movement).toMatchObject({ kind: 'receipt', qtyDeltaMilli: '4000', reason: null })
@@ -317,13 +333,12 @@ describe('recordReceiptMovements', () => {
   it('locks and writes several lines of several items, and refuses a repeated line', async () => {
     const a = await item()
     const b = await item()
-    const l1 = uid()
-    const l2 = uid()
+    const [l1, l2, l3] = await realLines(3)
     const out = await h.db.tx((t) =>
       recordReceiptMovements(t, opsActor, [
         { itemId: b.id, qtyMilli: '2000', receiptLineId: l1, occurredOn: today },
         { itemId: a.id, qtyMilli: '3000', receiptLineId: l2, occurredOn: today },
-        { itemId: a.id, qtyMilli: '500', receiptLineId: uid(), occurredOn: today },
+        { itemId: a.id, qtyMilli: '500', receiptLineId: l3!, occurredOn: today },
       ], today),
     )
     expect(out.map((o) => o.onHandMilli)).toEqual(['2000', '3000', '3500'])
@@ -342,7 +357,7 @@ describe('recordReceiptMovements', () => {
 
   it('answers 409 from the internal write for a receipt line that already has a movement', async () => {
     const it1 = await item()
-    const line = uid()
+    const line = (await realLines(1))[0]!
     await insertSql(it1.id, 'receipt', 5, { line, reason: null })
     const locked = new Set([it1.id])
     await expect(h.db.tx((t) => appendReceiptForTest(t, opsActor, { itemId: it1.id, qtyMilli: '1', receiptLineId: line, occurredOn: today }, locked))).rejects.toMatchObject({ status: 409 })
@@ -356,18 +371,20 @@ describe('recordReceiptMovements', () => {
     ).rejects.toThrow(/Programming error: lockStockItems/)
     await expect(h.db.tx((t) => appendReceiptForTest(t, opsActor, { itemId: it1.id, qtyMilli: '1000', receiptLineId: uid(), occurredOn: today }, new Set()))).rejects.toThrow(/Programming error/)
     expect(await onHand(it1.id)).toBe('0')
+    const okLine = (await realLines(1))[0]!
     const ok = await h.db.tx(async (t) => {
       await lockStockItems(t, [it1.id])
-      return appendReceiptForTest(t, opsActor, { itemId: it1.id, qtyMilli: '1000', receiptLineId: uid(), occurredOn: today }, new Set([it1.id]))
+      return appendReceiptForTest(t, opsActor, { itemId: it1.id, qtyMilli: '1000', receiptLineId: okLine, occurredOn: today }, new Set([it1.id]))
     })
     expect(ok.onHandMilli).toBe('1000')
   })
 
   it('rolls back with its transaction', async () => {
+    const rbLine = (await realLines(1))[0]!
     const it1 = await item()
     await expect(
       h.db.tx(async (t) => {
-        await recordReceiptMovement(t, opsActor, { itemId: it1.id, qtyMilli: '1000', receiptLineId: uid(), occurredOn: today })
+        await recordReceiptMovement(t, opsActor, { itemId: it1.id, qtyMilli: '1000', receiptLineId: rbLine, occurredOn: today })
         throw new Error('later step failed')
       }),
     ).rejects.toThrow('later step failed')
@@ -447,11 +464,12 @@ describe.runIf(onPostgres)('on PostgreSQL', () => {
     await put(b.id, '1000')
     const adj = (itemId: string): MovementInput => ({ requestId: uid(), itemId, kind: 'adjustment', direction: 'out', qtyMilli: '100', occurredOn: today, reason: 'Race' })
     for (let i = 0; i < 6; i++) {
+      const [ra, rb] = await realLines(2)
       // The receive locks every item in hash order inside recordReceiptMovements. The adjust path does the same by hand.
       const receive = h.db.tx(async (t) => {
         await recordReceiptMovements(t, opsActor, [
-          { itemId: a.id, qtyMilli: '100', receiptLineId: uid(), occurredOn: today },
-          { itemId: b.id, qtyMilli: '100', receiptLineId: uid(), occurredOn: today },
+          { itemId: a.id, qtyMilli: '100', receiptLineId: ra!, occurredOn: today },
+          { itemId: b.id, qtyMilli: '100', receiptLineId: rb!, occurredOn: today },
         ], today)
       })
       const adjust = h.db.tx(async (t) => {

@@ -3,6 +3,7 @@ import type { Config } from '../config.ts'
 import type { Db } from '../db.ts'
 import { orderRoutes } from './orderRoutes.ts'
 import { purchaseRoutes } from './purchaseRoutes.ts'
+import { receivingRoutes } from './receivingRoutes.ts'
 import { quoteRoutes } from './quoteRoutes.ts'
 import { itemRoutes } from './routes.ts'
 import { stockRoutes } from './stockRoutes.ts'
@@ -17,6 +18,7 @@ export function operationsRoutes(db: Db, config: Config): Router {
   router.use('/items', itemRoutes(db))
   router.use('/quotes', quoteRoutes(db, config))
   router.use('/sales-orders', orderRoutes(db, config))
+  router.use(receivingRoutes(db, config))
   router.use('/purchase-orders', purchaseRoutes(db, config))
   router.use('/stock', stockRoutes(db, config))
   return router
