@@ -389,3 +389,40 @@ describe('Journals tab', () => {
     expect(await screen.findByText('This journal belongs to a document. Void the document instead.')).toBeInTheDocument()
   })
 })
+
+describe('Invoice export', () => {
+  const notice = 'Not the official tax office format. The tax office format is not confirmed yet.'
+
+  it('shows the export with its notice in the list and downloads the filtered range', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+    const { calls } = api(['finance_staff'])
+    render(<App />)
+    await screen.findByRole('table', { name: 'Documents' })
+    expect(screen.getByText(notice)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Export from'), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByLabelText('Export through'), { target: { value: '2026-11-30' } })
+    await userEvent.selectOptions(screen.getByLabelText('Export format'), 'csv')
+    await userEvent.click(screen.getByRole('button', { name: 'Export posted invoices' }))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/documents/export'))).toBe(true))
+  })
+
+  it('offers the export in the detail dialog of a posted invoice, with the notice', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+    const { calls } = api(['leadership'])
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /Open Invoice 6/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(notice)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Export invoice' }))
+    await waitFor(() => expect(calls.some((c) => /documents\/d4\/export$/.test(c.path) || c.path.endsWith('/export'))).toBe(true))
+  })
+
+  it('hides the export from roles without accounting read', async () => {
+    const roles: Role[] = ['sales_rep']
+    window.location.hash = '#/accounting'
+    api(roles)
+    render(<App />)
+    await waitFor(() => expect(useAuthStore.getState().phase).toBe('signed-in'))
+    expect(screen.queryByRole('button', { name: /^Export / })).not.toBeInTheDocument()
+  })
+})

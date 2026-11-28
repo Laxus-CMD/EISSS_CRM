@@ -35,7 +35,7 @@ export const DOCUMENT_STATUSES = ['draft', 'awaiting_approval', 'approved', 'pos
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number]
 
 /** One definition of status, used for the column and for the list filter, so they always agree. */
-const statusSql = `(CASE WHEN voided_at IS NOT NULL THEN 'voided' WHEN journal_id IS NOT NULL THEN 'posted'
+export const statusSql = `(CASE WHEN voided_at IS NOT NULL THEN 'voided' WHEN journal_id IS NOT NULL THEN 'posted'
   WHEN approver IS NOT NULL THEN 'approved' WHEN kind IN ('bill','receipt','payment') THEN 'awaiting_approval' ELSE 'draft' END)`
 
 /**
@@ -57,7 +57,7 @@ const summaryColumns = `id, entity_id AS "entityId", kind, ${statusSql} AS statu
  (SELECT e.is_sample FROM legal_entities e WHERE e.id = accounting_documents.entity_id) AS "isSample",
  CASE WHEN journal_id IS NOT NULL AND voided_at IS NULL AND kind IN ('invoice','bill') THEN
    (${settledSql})::text END AS "settledMinor"`
-const columns = `${summaryColumns}, payload`
+export const columns = `${summaryColumns}, payload`
 
 export interface DocumentSummary {
   id: string; entityId: string; kind: DocumentInput['kind']; status: DocumentStatus; accountId: string; dealId: string | null
@@ -87,13 +87,13 @@ function documentWhere(p: Params, entityId: string, f: Omit<DocumentFilter, 'lim
   ].join(' AND ')
 }
 
-async function requireEntity(t: Queryable, entityId: string) {
+export async function requireEntity(t: Queryable, entityId: string) {
   const { rows } = await t.query('SELECT 1 FROM legal_entities WHERE id = $1', [entityId])
   if (!rows.length) throw notFound('legal entity')
 }
 
 /** Adds account and deal names. One batch query each, under the actor's row scope. A name the actor may not see is null. */
-async function withNames<T extends DocumentSummary>(t: Queryable, actor: Actor, docs: T[]): Promise<T[]> {
+export async function withNames<T extends DocumentSummary>(t: Queryable, actor: Actor, docs: T[]): Promise<T[]> {
   const [accounts, deals] = await Promise.all([
     accountNames(t, actor, docs.map((d) => d.accountId)),
     dealNames(t, actor, docs.flatMap((d) => (d.dealId ? [d.dealId] : []))),

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Pill, SampleBadge } from '@/components/ui/Chip'
 import { ConflictNote } from '@/components/ui/ConflictNote'
-import { Label, Select } from '@/components/ui/Field'
+import { Input, Label, Select } from '@/components/ui/Field'
 import { Money } from '@/components/ui/Money'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ApiError } from '@/lib/api'
@@ -14,6 +14,7 @@ import { DocumentCreateDialog } from './DocumentCreateDialog'
 import { DocumentDetailDialog } from './DocumentDetailDialog'
 import { DocumentPagination } from './DocumentPagination'
 import { DocumentVoidDialog } from './DocumentVoidDialog'
+import { ExportControls } from './ExportControls'
 import { DOCUMENT_PAGE_SIZE, documentsApi, STATUS_LABELS, STATUS_TONES, type DocumentFilter, type DocumentStatus, type DocumentSummary } from './documentsApi'
 import { KIND_LABELS, type DocumentKind } from './kinds'
 
@@ -28,6 +29,8 @@ export function Documents({ path, sample, accounts }: { path: string; sample: bo
   const [kind, setKind] = useState<DocumentKind | ''>('')
   const [status, setStatus] = useState<DocumentStatus | ''>('')
   const [offset, setOffset] = useState(0)
+  const [from, setFrom] = useState('')
+  const [through, setThrough] = useState('')
   const filter: DocumentFilter = { kind: kind || undefined, status: status || undefined, offset }
   const list = useLoad(() => documentsApi.list(path, filter), `${path}:${kind}:${status}:${offset}`)
   // After a reload, a page that no longer exists (the last row on it was voided) falls back to the last page.
@@ -100,6 +103,17 @@ export function Documents({ path, sample, accounts }: { path: string; sample: bo
           </Select>
         </Label>
       </div>
+      {caps?.accountingRead ? (
+        <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-3.5 py-3">
+          <Label label="Export from">
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+          </Label>
+          <Label label="Export through">
+            <Input type="date" value={through} onChange={(e) => setThrough(e.target.value)} className="w-40" />
+          </Label>
+          <ExportControls url={`${path}/documents/export`} label="Export posted invoices" extra={{ kind: 'invoice', from, through }} />
+        </div>
+      ) : null}
       {error ? <p role="alert" className="mb-3 rounded-xl bg-bad/10 px-3.5 py-2.5 text-[13px] text-bad">{error}</p> : null}
       {conflict ? (
         <div className="mb-3">

@@ -1,10 +1,11 @@
-import { Router } from 'express'
+import { Router, type Response } from 'express'
 import { z } from 'zod'
 import { todayIn } from '../../shared/dates.ts'
 import type { Config } from '../config.ts'
 import type { Db } from '../db.ts'
 import { actorOf, forbidden, parse } from '../http.ts'
-import { version } from '../validation.ts'
+import { isoDate, version } from '../validation.ts'
+import { exportInvoice, exportInvoices, toCsv, type InvoiceExport } from './documents-export.ts'
 import {
   approveDocument, createDocument, DOCUMENT_STATUSES, documentDetail, documentId, documentInput, listDocuments, postDocument, voidDocument, voidInput,
 } from './documents.ts'
@@ -20,6 +21,19 @@ const listQuery = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 })
 
+const exportFormat = z.enum(['json', 'csv']).default('json')
+const exportOne = z.object({ format: exportFormat })
+const exportMany = z.object({ kind: z.literal('invoice').default('invoice'), from: isoDate.optional(), through: isoDate.optional(), format: exportFormat })
+  .refine((q) => !q.from || !q.through || q.from <= q.through, { message: 'The start date is after the end date.', path: ['through'] })
+
+/** The file the browser saves. The name is fixed, never built from user input. */
+function send(res: Response, out: InvoiceExport, format: 'json' | 'csv', name: string) {
+  res.setHeader('Content-Disposition', `attachment; filename="${name}.${format}"`)
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  if (format === 'csv') res.type('text/csv; charset=utf-8').send(toCsv(out))
+  else res.type('application/json; charset=utf-8').send(JSON.stringify(out))
+}
+
 export function documentsRouter(db: Db, config: Config): Router {
   const router = Router()
   router.use(collection, (req, _res, next) => {
@@ -29,6 +43,17 @@ export function documentsRouter(db: Db, config: Config): Router {
   router.get(collection, async (req, res) => {
     const entityId = parse(documentId, req.params.entityId)
     res.json(await listDocuments(db, actorOf(req), entityId, parse(listQuery, req.query)))
+  })
+  // Before /:id, so "export" is not read as a document id.
+  router.get(collection + '/export', async (req, res) => {
+    const q = parse(exportMany, req.query)
+    const out = await db.tx(t => exportInvoices(t, actorOf(req), parse(documentId, req.params.entityId), q, q.format, req.ip))
+    send(res, out, q.format, 'eisss-invoices-export')
+  })
+  router.get(collection + '/:id/export', async (req, res) => {
+    const { format } = parse(exportOne, req.query)
+    const out = await db.tx(t => exportInvoice(t, actorOf(req), parse(documentId, req.params.entityId), parse(documentId, req.params.id), format, req.ip))
+    send(res, out, format, 'eisss-invoice-export')
   })
   router.get(collection + '/:id', async (req, res) => {
     res.json({ document: await documentDetail(db, actorOf(req), parse(documentId, req.params.entityId), parse(documentId, req.params.id)) })

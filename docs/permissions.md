@@ -44,6 +44,7 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 | Post manual journals | no | no | no | no | yes | no | no | no | no | no |
 | Reverse journals, close a period, add the next period | no | no | no | no | no | yes | no | no | no | no |
 | Documents list and detail | no | no | no | no | yes | yes | no | no | yes | no |
+| Export a posted invoice (JSON or CSV, audited) | no | no | no | no | yes | yes | no | no | yes | no |
 | Create and post documents (sample entities) | no | no | no | no | yes | no | no | no | no | no |
 | Approve bills, receipts and bill payments (not your own) | no | no | no | no | no | yes | no | no | no | no |
 | Void a draft or approved document that was never posted | no | no | no | no | yes | yes | no | no | no | no |
@@ -66,6 +67,7 @@ A role with no right to a resource gets **403**. A record outside your scope ans
 - **Admins** cannot change their own roles or access, and the last active admin cannot be removed.
 - **Permissions are read from the database on every request.** A role change applies on the next request. Turning off access ends every session at once.
 - **Fields shown** follow the same split: the login linked to an employee is only returned to HR, admins and the person themselves.
+- **Invoice export** needs `accountingRead`, like the documents API. Every export, single or batch, writes a `document.exported` audit entry in the same transaction, and a failed audit write fails the export. Party names follow the reader's CRM scope and are null outside it. The file never holds creator, approver or internal mapping ids.
 - **Accounting configuration** is edited by the finance approver only (`accountingConfig`). That covers the chart of accounts, tax rates with their rounding and posting mappings. Finance staff post journals and documents but do not change the accounts, rates or mappings they post against. Reading follows `accountingRead`.
 - **Posted history stays true.** An account with posted journal lines keeps its code and classification; its name can change. An unclassified account can be classified once. A tax rate or posting mapping that documents used is never edited; a change is a new row with its start date, after the latest document that used the old one.
 - **Periods** are added one at a time, the calendar month after the latest one. A closed period is never reopened.

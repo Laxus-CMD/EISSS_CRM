@@ -51,7 +51,37 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: str
   return json as T
 }
 
-export const get = <T>(path: string) => api<T>('GET', path)
+/** Fetches a file and has the browser save it. The server names the file in Content-Disposition. */
+export async function download(path: string): Promise<void> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, { credentials: 'same-origin' })
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.')
+  }
+  if (!res.ok) {
+    if (res.status === 401) onSignedOut()
+    let message = `The server answered ${res.status}.`
+    try {
+      const json = JSON.parse(await res.text()) as { error?: unknown }
+      if (typeof json.error === 'string') message = json.error
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, message)
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'export'
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export const get =<T>(path: string) => api<T>('GET', path)
 export const post = <T>(path: string, body: unknown = {}) => api<T>('POST', path, body)
 export const patch = <T>(path: string, body: unknown) => api<T>('PATCH', path, body)
 export const put = <T>(path: string, body: unknown) => api<T>('PUT', path, body)

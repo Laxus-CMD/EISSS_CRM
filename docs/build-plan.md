@@ -25,7 +25,7 @@ PostgreSQL check: start a throwaway server and run `TEST_DATABASE_URL=postgres:/
 - [x] 3.3 Documents screen in Accounting: invoices (from a customer or a deal), receipts, bills, expenses and bill payments. Approve, post and void. A voided document keeps its number and shows as Voided. Mount the documents API again here. Document audits record the number, journal and IP. isSample comes from the entity. The document list is paged. Add PostgreSQL tests for document creation racing a new mapping or tax rate on the same key and date, and for a rate edit racing a document (no deadlock). Decide whether an account archived mid-create may still get a draft (it may; see decisions).
 - [x] 3.4 Receivables and payables aging from posted documents and their settlements. Every report has a table view.
 - [x] 3.5 Customer 360 shows invoices, payments and balance. Sales reps see invoice status for their own accounts. Overview shows collections and bills due, grouped by due date.
-- [ ] 3.6 Structured invoice export, labeled as not the official tax office format until confirmed. Exports are audited.
+- [x] 3.6 Structured invoice export, labeled as not the official tax office format until confirmed. Exports are audited.
 - [ ] 3.7 Phase 3 docs: README, permissions, decisions and the accounting changelog. Record what PostgreSQL checks still need CI.
 
 ## Phase 4: Operations

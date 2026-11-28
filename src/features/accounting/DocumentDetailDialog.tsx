@@ -5,6 +5,7 @@ import { Money } from '@/components/ui/Money'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { useLoad } from '@/lib/useLoad'
 import { documentsApi, openBalance, STATUS_LABELS, STATUS_TONES } from './documentsApi'
+import { ExportControls } from './ExportControls'
 import { KIND_LABELS } from './kinds'
 
 interface Account { id: string; code: string; name: string }
@@ -79,6 +80,7 @@ export function DocumentDetailDialog({ path, id, accounts, onClose }: { path: st
               <tr><td className="font-medium">Total</td><td className="r font-medium"><Money minor={d.totalMinor} /></td></tr>
             </tbody>
           </table>
+          {d.kind === 'invoice' && d.journalId ? <ExportControls url={`${path}/documents/${d.id}/export`} label="Export invoice" /> : null}
           {d.journalId ? <JournalLines path={path} id={d.journalId} title="Journal" accounts={accounts} /> : null}
           {d.status === 'voided' ? (
             <div className="rounded-xl border border-bad/30 bg-bad/5 px-3.5 py-3">
