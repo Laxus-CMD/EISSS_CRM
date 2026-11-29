@@ -11,12 +11,14 @@ import { Donut } from '@/components/charts/Donut'
 import { BigMoney } from '@/components/ui/BigMoney'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Select } from '@/components/ui/Field'
 import { Pill, SampleBadge } from '@/components/ui/Chip'
 import { Money, Total } from '@/components/ui/Money'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { SegmentedTabs } from '@/components/ui/Tabs'
 import { focusFor, roleNote, type ActionItem, type Focus } from '@/features/overview/focus'
+import { byQuarter, fetchOpenDeals, QUARTERS, yearOf, type Quarter, type StageRow } from '@/features/overview/quarters'
 import { get } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { routeHref, type Route } from '@/lib/route'
@@ -368,16 +370,28 @@ function ActionRail({ children, followUps, today, others }: { children: ReactNod
 
 /**
  * Open deals per stage: the page's centerpiece. Stages are an ordered process, so they read left to
- * right as columns on one scale; the largest is lit. Every figure says what it covers, and Won is
- * kept apart because it is not pipeline.
+ * right as columns on one scale; the largest is lit. "All" is the server's own stage totals. A
+ * quarter regroups open deals by expected close date from the deals themselves, and says how many
+ * have no date and so belong to no quarter. Won is kept apart because it is not pipeline.
  */
-function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipeline']>; won?: OverviewData['won'] }) {
+function Pipeline({ pipeline, won, generatedAt }: { pipeline: NonNullable<OverviewData['pipeline']>; won?: OverviewData['won']; generatedAt: string }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
-  const all = pipeline.reduce(
+  const [quarter, setQuarter] = useState<Quarter>('all')
+  const thisYear = Number(generatedAt.slice(0, 4))
+  const [year, setYear] = useState(thisYear)
+  // Deals are read only once a quarter is chosen, and again when Overview is refreshed.
+  const deals = useLoad(() => (quarter === 'all' ? Promise.resolve(null) : fetchOpenDeals()), quarter === 'all' ? 'quarter:none' : `quarter:deals:${generatedAt}`)
+  const loaded = deals.state === 'ready' ? deals.data : null
+  const years = [...new Set([thisYear, ...(loaded?.deals.map((d) => yearOf(d.expectedCloseOn)).filter((y): y is number => y !== null) ?? [])])].sort((x, y) => x - y)
+
+  const picked = quarter !== 'all' && loaded ? byQuarter(loaded.deals, pipeline, year, quarter) : null
+  const rows: StageRow[] = picked ? picked.rows : pipeline
+  const all = rows.reduce(
     (s, p) => ({ deals: s.deals + p.deals, totalMinor: s.totalMinor + p.totalMinor, withAmount: s.withAmount + p.withAmount }),
     { deals: 0, totalMinor: 0, withAmount: 0 },
   )
-  const columns: Column[] = pipeline.map((p) => ({
+  const waiting = quarter !== 'all' && !picked
+  const columns: Column[] = rows.map((p) => ({
     id: p.stageId,
     label: p.name,
     caption: p.deals === 1 ? '1 deal' : `${p.deals} deals`,
@@ -385,21 +399,39 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
     valueLabel: p.withAmount ? formatPeso(p.totalMinor) : p.deals ? 'No amount' : 'No deals',
     shortLabel: p.withAmount ? compactPeso(p.totalMinor) : p.deals ? 'No amount' : 'No deals',
     detail: [
-      all.totalMinor > 0 && p.withAmount ? `${Math.round((p.totalMinor / all.totalMinor) * 100)}% of open value` : 'Share of open value: not available',
+      all.totalMinor > 0 && p.withAmount ? `${Math.round((p.totalMinor / all.totalMinor) * 100)}% of ${picked ? 'this quarter' : 'open value'}` : 'Share of open value: not available',
       `${p.withAmount} of ${p.deals} ${p.deals === 1 ? 'deal has' : 'deals have'} an amount`,
     ],
   }))
+  const period = quarter === 'all' ? null : `${quarter.toUpperCase()} ${year}`
   return (
     <Card aria-label="Pipeline by stage">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div>
-          <h2 className="text-[15px] font-medium tracking-[-0.01em]">Pipeline by stage</h2>
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-medium tracking-[-0.01em]">Pipeline by stage{period ? <span className="font-normal text-faint"> · {period}</span> : null}</h2>
           <p className="mt-1 text-xs text-faint">
-            Potential value across {all.withAmount === 1 ? '1 open deal' : `${all.withAmount} open deals`}
-            {all.deals > all.withAmount ? ` (${all.deals - all.withAmount} more with no amount)` : ''}. Not invoiced.
+            {waiting ? (
+              deals.state === 'error' ? 'Could not read the deals.' : 'Reading open deals…'
+            ) : (
+              <>
+                {period ? `Expected to close in ${period}. ` : ''}
+                Potential value across {all.withAmount === 1 ? '1 open deal' : `${all.withAmount} open deals`}
+                {all.deals > all.withAmount ? ` (${all.deals - all.withAmount} more with no amount)` : ''}. Not invoiced.
+              </>
+            )}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedTabs label="Period" value={quarter} onChange={setQuarter} options={QUARTERS} />
+          {quarter !== 'all' ? (
+            <Select aria-label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-8 w-auto text-[13px]">
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           {pipeline.length > 1 ? (
             <SegmentedTabs
               label="Pipeline view"
@@ -416,12 +448,16 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
           </a>
         </div>
       </div>
-      {view === 'chart' ? (
-        <ColumnChart columns={columns} label="Open pipeline value by stage" formatTick={compactPeso} height={264} className="pt-4" />
+      {deals.state === 'error' && quarter !== 'all' ? (
+        <ErrorState message={deals.error} onRetry={deals.reload} />
+      ) : waiting ? (
+        <Loading label="Reading open deals" />
+      ) : view === 'chart' ? (
+        <ColumnChart columns={columns} label={period ? `Open pipeline value by stage, ${period}` : 'Open pipeline value by stage'} formatTick={compactPeso} height={264} className="pt-4" />
       ) : (
         <div className="overflow-x-auto">
           <table className="dt min-w-[360px]">
-            <caption className="sr-only">Open deals and potential value by stage</caption>
+            <caption className="sr-only">Open deals and potential value by stage{period ? `, expected to close in ${period}` : ''}</caption>
             <thead>
               <tr>
                 <th scope="col">Stage</th>
@@ -434,7 +470,7 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
               </tr>
             </thead>
             <tbody>
-              {pipeline.map((p) => (
+              {rows.map((p) => (
                 <tr key={p.stageId}>
                   <td>{p.name}</td>
                   <td className="r tabular-nums">{p.deals}</td>
@@ -447,6 +483,14 @@ function Pipeline({ pipeline, won }: { pipeline: NonNullable<OverviewData['pipel
           </table>
         </div>
       )}
+      {picked && loaded ? (
+        <p className="mt-3 text-xs text-faint tabular-nums" aria-label="What the quarter view covers">
+          {picked.inQuarter === 1 ? '1 open deal' : `${picked.inQuarter} open deals`} expected in {period}.{' '}
+          {picked.noDate ? `${picked.noDate} open ${picked.noDate === 1 ? 'deal has' : 'deals have'} no expected close date, so ${picked.noDate === 1 ? 'it is' : 'they are'} in no quarter. ` : ''}
+          {picked.elsewhere ? `${picked.elsewhere} more ${picked.elsewhere === 1 ? 'is' : 'are'} expected in other periods. ` : ''}
+          {loaded.truncated ? `Only the first ${loaded.deals.length.toLocaleString()} of ${loaded.total.toLocaleString()} open deals were read.` : ''}
+        </p>
+      ) : null}
       {won ? (
         <dl className="well m-0 mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 text-[13px]">
           <dt className="text-xs text-muted">Won this month (not invoiced)</dt>
@@ -640,7 +684,7 @@ export default function OverviewPage() {
         {/* Two columns that read independently: the centerpiece and exposure, then action, ownership and counts. */}
         <div className="grid items-start gap-4 xl:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-4 xl:col-span-8">
-            {ready?.pipeline ? <Pipeline pipeline={ready.pipeline} won={ready.won} /> : null}
+            {ready?.pipeline ? <Pipeline pipeline={ready.pipeline} won={ready.won} generatedAt={ready.generatedAt} /> : null}
             {ready ? <Obligations collections={ready.collections} bills={ready.bills} today={today} /> : null}
           </div>
           <div className={cn('flex min-w-0 flex-col gap-4', ready ? 'xl:col-span-4' : 'xl:col-span-12')}>
