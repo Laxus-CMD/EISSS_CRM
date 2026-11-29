@@ -29,3 +29,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Geist and Geist Mono
+
+The latin variable subsets in src/assets/fonts are Geist and Geist Mono, Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font), under the SIL Open Font License 1.1 (https://openfontlicense.org).

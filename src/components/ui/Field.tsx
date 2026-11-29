@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 const FIELD_BASE =
-  'rounded-lg border border-line bg-surface px-3 text-[13.5px] text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none dark:bg-fill'
+  'rounded-lg border border-line bg-surface px-3 text-[13.5px] text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none dark:bg-interactive'
 
 /** Shared look for inputs. A width or height in `className` replaces the default, so `w-24` really is 96px. */
 function fieldClass(className?: string, extra = ''): string {

@@ -44,10 +44,10 @@ export function AgingReport({ kind, url, path, accounts }: {
   const rowsByAccount = new Map<string, AgingRow[]>()
   for (const r of data.rows) rowsByAccount.set(r.accountId, [...(rowsByAccount.get(r.accountId) ?? []), r])
   const heading = `${TITLES[kind]} as of ${data.asOf}`
-  if (data.state === 'empty') return <><h3 className="mb-2 text-[14px] font-semibold">{heading}</h3><EmptyState title="Nothing is owing on this date" /></>
+  if (data.state === 'empty') return <><h3 className="mb-2 text-[14px] font-medium">{heading}</h3><EmptyState title="Nothing is owing on this date" /></>
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-[14px] font-semibold">{heading}</h3>
+      <h3 className="text-[14px] font-medium">{heading}</h3>
       <p className="text-xs text-muted num">
         {data.documentCount === 1 ? '1 open document' : `${data.documentCount} open documents`}, from posted documents and their settlements. Amounts in PHP.
       </p>
@@ -66,7 +66,7 @@ export function AgingReport({ kind, url, path, accounts }: {
           {data.byAccount.map((g) => (
             <tbody key={g.accountId}>
               <tr>
-                <th scope="rowgroup" colSpan={9} className="text-left font-semibold">{g.accountName ?? 'Account not shown'}</th>
+                <th scope="rowgroup" colSpan={9} className="text-left font-medium">{g.accountName ?? 'Account not shown'}</th>
               </tr>
               {(rowsByAccount.get(g.accountId) ?? []).map((r) => (
                 <tr key={r.id}>
@@ -89,7 +89,7 @@ export function AgingReport({ kind, url, path, accounts }: {
             </tbody>
           ))}
           <tfoot>
-            <tr className="font-semibold">
+            <tr className="font-medium">
               <th scope="row" colSpan={3} className="text-left">Total</th>
               {BUCKETS.map(([k]) => <td key={k} className="r"><Money minor={data.totals[k]} /></td>)}
               <td className="r"><Money minor={data.grandTotalMinor} /></td>

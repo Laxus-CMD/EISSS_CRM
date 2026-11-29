@@ -121,7 +121,7 @@ export function ProjectDetailDialog({ id, onClose, onChanged }: { id: string; on
           </dl>
           {actuals ? (
             <section aria-label="Budget and actual cost" className="rounded-xl border border-line px-3.5 py-3">
-              <h3 className="mb-2 text-[13px] font-semibold">Cost so far, as of {actuals.asOf}</h3>
+              <h3 className="mb-2 text-[13px] font-medium">Cost so far, as of {actuals.asOf}</h3>
               {actuals.truncated ? (
                 <p role="alert" className="mb-2 rounded-xl bg-bad/10 px-3.5 py-2.5 text-[13px] text-bad">
                   Truncated: this project has more tagged documents than can be added up, so these figures are incomplete. Do not rely on them.
@@ -130,13 +130,13 @@ export function ProjectDetailDialog({ id, onClose, onChanged }: { id: string; on
               <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-muted">Actual (posted bills and expenses, before tax)</dt>
-                  <dd className="font-semibold" data-testid="project-actual">
+                  <dd className="font-medium" data-testid="project-actual">
                     {formatMinorText(actuals.actualMinor)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">Variance (budget minus actual)</dt>
-                  <dd className={over ? 'font-semibold text-bad' : 'font-semibold'} data-testid="project-variance">
+                  <dd className={over ? 'font-medium text-bad' : 'font-medium'} data-testid="project-variance">
                     {actuals.varianceMinor === undefined ? <span className="font-normal text-faint">No budget set</span> : `${formatMinorText(actuals.varianceMinor)}${over ? ' over budget' : ''}`}
                   </dd>
                 </div>
@@ -156,7 +156,7 @@ export function ProjectDetailDialog({ id, onClose, onChanged }: { id: string; on
               <p className="mt-2 text-xs text-muted">
                 Tax, receipts and bill payments are never costs. Voided documents ({actuals.counts.voided}) are left out.
               </p>
-              <h3 className="mt-4 mb-1 text-[13px] font-semibold">Tagged documents ({actuals.totalDocuments})</h3>
+              <h3 className="mt-4 mb-1 text-[13px] font-medium">Tagged documents ({actuals.totalDocuments})</h3>
               {actuals.documents.length === 0 ? (
                 <p className="text-[13px] text-muted">Nothing is tagged to this project yet.</p>
               ) : (

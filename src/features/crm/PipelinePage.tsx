@@ -26,6 +26,8 @@ interface Summary {
 }
 
 const KIND_TONE = { open: 'accent', won: 'good', lost: 'neutral' } as const
+const KIND_EDGE = { open: 'border-t-accent/70', won: 'border-t-good/80', lost: 'border-t-line-strong' } as const
+const KIND_WORD = { open: 'Open', won: 'Won', lost: 'Lost' } as const
 
 function DealCard({ deal, stages, onOpen, onMove }: { deal: Deal; stages: Stage[]; onOpen: () => void; onMove: (stageId: string) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: deal.id, disabled: !deal.canEdit })
@@ -33,7 +35,7 @@ function DealCard({ deal, stages, onOpen, onMove }: { deal: Deal; stages: Stage[
     <li
       ref={setNodeRef}
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
-      className={cn('rounded-lg border border-line bg-surface p-3', isDragging && 'z-10 opacity-80 shadow-pop')}
+      className={cn('rounded-[10px] border border-line bg-raised p-3 transition-[border-color,background-color] duration-[var(--dur-hover)] hover:border-line-strong', isDragging && 'z-10 border-accent/60 opacity-90 shadow-pop')}
     >
       <div className="flex items-start gap-2">
         <button type="button" onClick={onOpen} className="min-w-0 flex-1 cursor-pointer text-left">
@@ -53,17 +55,19 @@ function DealCard({ deal, stages, onOpen, onMove }: { deal: Deal; stages: Stage[
           </button>
         ) : null}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <Money minor={deal.amountMinor} />
-        {deal.expectedCloseOn ? <span className="text-muted">Close {deal.expectedCloseOn}</span> : null}
+      <div className="mt-3 flex items-baseline justify-between gap-2">
+        <Money minor={deal.amountMinor} className="text-[15px] font-medium tracking-[-0.01em]" />
         {deal.isSample ? <SampleBadge /> : null}
       </div>
-      <div className="mt-1 text-xs text-muted">{deal.owner.name}</div>
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+        <span className="truncate">{deal.owner.name}</span>
+        {deal.expectedCloseOn ? <span className="num shrink-0">Close {deal.expectedCloseOn}</span> : null}
+      </div>
       {deal.canEdit ? (
         <label className="mt-2 flex items-center gap-2 text-xs text-muted">
           Move to
           <select
-            className="h-7 flex-1 rounded-md border border-line bg-surface px-1 text-xs text-ink dark:bg-fill"
+            className="h-7 flex-1 rounded-md border border-line bg-surface px-1 text-xs text-ink dark:bg-interactive"
             value={deal.stage.id}
             onChange={(e) => onMove(e.target.value)}
             aria-label={`Move ${deal.name} to stage`}
@@ -86,14 +90,15 @@ function Column({ stage, deals, stages, summary, onOpen, onMove }: { stage: Stag
     <section
       ref={setNodeRef}
       aria-label={`${stage.name} stage`}
-      className={cn('flex w-[272px] shrink-0 flex-col gap-2 rounded-xl border border-line bg-canvas p-2.5 transition-colors', isOver && 'bg-accent/10 ring-2 ring-accent/40')}
+      className={cn('flex w-[288px] shrink-0 flex-col gap-3 rounded-xl border border-t-2 border-line bg-surface/60 p-3 transition-colors duration-[var(--dur-hover)]', KIND_EDGE[stage.kind], isOver && 'bg-accent/10 ring-2 ring-accent/40')}
     >
       <header className="px-1">
-        <h2 className="flex items-center gap-2 text-[13.5px] font-semibold">
-          {stage.name}
-          {summary ? <Pill tone={KIND_TONE[stage.kind]}>{summary.deals}</Pill> : null}
+        <h2 className="flex items-center justify-between gap-2 text-[14px] font-medium tracking-[-0.01em]">
+          <span className="truncate">{stage.name}</span>
+          {summary ? <Pill tone="neutral" className="num">{summary.deals}</Pill> : null}
         </h2>
-        {summary ? <p className="mt-0.5 text-xs"><Total {...summary} /></p> : null}
+        <p className="mt-0.5 text-xs text-faint">{KIND_WORD[stage.kind]} stage</p>
+        {summary ? <p className="mt-1.5 text-xs"><Total {...summary} /></p> : null}
       </header>
       <ul className="m-0 flex min-h-16 list-none flex-col gap-2 p-0">
         {deals.map((d) => (
@@ -223,36 +228,38 @@ export default function PipelinePage() {
           <Card>
             <CardHeader title="All deals" meta={`${deals.data.total} deals`} />
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-[13.5px]">
-                <thead className="text-xs text-muted">
-                  <tr className="border-b border-line">
-                    <th className="py-2 pr-3 font-medium">Deal</th>
-                    <th className="py-2 pr-3 font-medium">Account</th>
-                    <th className="py-2 pr-3 font-medium">Stage</th>
-                    <th className="py-2 pr-3 text-right font-medium">Amount</th>
-                    <th className="py-2 font-medium">Expected close</th>
+              <table className="dt min-w-[640px]">
+                <thead>
+                  <tr>
+                    <th scope="col">Deal</th>
+                    <th scope="col">Account</th>
+                    <th scope="col">Stage</th>
+                    <th scope="col" className="r">
+                      Amount
+                    </th>
+                    <th scope="col">Expected close</th>
                   </tr>
                 </thead>
                 <tbody>
                   {deals.data.deals.map((d) => (
-                    <tr key={d.id} className="border-b border-line last:border-0">
-                      <td className="py-2 pr-3">
+                    <tr key={d.id}>
+                      <td>
                         <button type="button" className="cursor-pointer text-left font-medium text-accent hover:underline" onClick={() => setOpen(d)}>
                           {d.name}
                         </button>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td>
                         <a className="hover:underline" href={routeHref({ page: 'accounts', id: d.account.id })}>
                           {d.account.name}
                         </a>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td>
                         <Pill tone={KIND_TONE[d.stage.kind]}>{d.stage.name}</Pill>
                       </td>
-                      <td className="py-2 pr-3 text-right">
+                      <td className="r">
                         <Money minor={d.amountMinor} />
                       </td>
-                      <td className="py-2 text-muted num">{d.expectedCloseOn ?? 'Not set'}</td>
+                      <td className="text-muted num">{d.expectedCloseOn ?? 'Not set'}</td>
                     </tr>
                   ))}
                 </tbody>

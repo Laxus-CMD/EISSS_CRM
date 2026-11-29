@@ -36,16 +36,16 @@ export default function LoginPage() {
     <main className="grid min-h-svh place-items-center px-4 py-10">
       <div className="w-full max-w-[400px]">
         <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-accent-fill text-on-accent shadow-thumb">
-            <Building2 className="size-5" aria-hidden="true" />
+          <span className="grid size-10 place-items-center rounded-[10px] border border-line-strong bg-interactive text-ink">
+            <Building2 className="size-5" strokeWidth={1.5} aria-hidden="true" />
           </span>
           <div className="flex-1">
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">EISSS CRM</h1>
+            <h1 className="text-[24px] font-medium tracking-[-0.025em]">EISSS CRM</h1>
             <p className="text-[13px] text-muted">Sign in with your work account.</p>
           </div>
           <ThemesButton />
         </div>
-        <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-6">
+        <form onSubmit={submit} noValidate className="panel flex flex-col gap-4 p-6">
           {notice ? (
             <p role="status" className="rounded-xl bg-warn/10 px-3.5 py-2.5 text-[13px] text-warn">
               {notice}

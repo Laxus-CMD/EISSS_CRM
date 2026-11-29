@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button'
  */
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-dashed border-line-strong px-3.5 py-3 text-[13px]" data-state="empty">
+    <div className="flex items-start gap-3 rounded-[10px] border border-dashed border-line-strong px-4 py-3.5 text-[13px]" data-state="empty">
       <Inbox className="mt-0.5 size-4 shrink-0 text-faint" aria-hidden="true" />
       <div>
         <p className="font-medium">{title}</p>
@@ -20,7 +20,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex flex-wrap items-start gap-3 rounded-lg border border-bad/40 bg-bad/5 px-3.5 py-3 text-[13px]" data-state="error">
+    <div role="alert" className="flex flex-wrap items-start gap-3 rounded-[10px] border border-bad/35 bg-bad-soft px-4 py-3.5 text-[13px]" data-state="error">
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" aria-hidden="true" />
       <div className="min-w-48 flex-1">
         <p className="font-medium text-bad">Could not load</p>
@@ -52,8 +52,15 @@ export function NotBuiltState({ title, phase, children }: { title: string; phase
 
 export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
-    <p className="py-2 text-[13px] text-muted" role="status">
-      {label}…
-    </p>
+    <div className="py-2">
+      <p className="text-[13px] text-muted" role="status">
+        {label}…
+      </p>
+      {/* A quiet placeholder, still while reduced motion is on. */}
+      <div aria-hidden="true" className="mt-3 flex flex-col gap-2">
+        <span className="block h-3 w-2/3 rounded bg-chart-track motion-safe:animate-pulse" />
+        <span className="block h-3 w-1/2 rounded bg-chart-track motion-safe:animate-pulse" />
+      </div>
+    </div>
   )
 }

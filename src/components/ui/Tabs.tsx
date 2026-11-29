@@ -7,7 +7,7 @@ interface Option<T extends string> {
   count?: number
 }
 
-/** A pill-shaped tab strip. */
+/** A segmented tab strip. */
 export function SegmentedTabs<T extends string>({
   label,
   value,
@@ -35,7 +35,7 @@ export function SegmentedTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              'flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-3 py-1 text-[12.5px] font-medium transition-[background-color,color,box-shadow] duration-200',
+              'flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-3 py-1 text-[12.5px] font-medium transition-[background-color,color,box-shadow] duration-[var(--dur-hover)]',
               active ? 'bg-thumb text-ink shadow-thumb' : 'text-muted hover:text-ink',
             )}
           >
@@ -66,7 +66,7 @@ export function FilterChip({
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] font-medium transition-colors duration-150',
+        'inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors duration-[var(--dur-hover)]',
         pressed
           ? 'border-transparent bg-ink text-canvas'
           : 'border-line text-muted hover:bg-fill hover:text-ink',

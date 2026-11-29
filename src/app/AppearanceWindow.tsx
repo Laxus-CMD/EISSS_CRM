@@ -30,7 +30,7 @@ function ThemeThumbnail({ theme }: { theme: ThemeId }) {
         <i className="h-[4px] w-3/5 rounded-full bg-(--text-muted) opacity-50" />
       </span>
       <span className="absolute inset-y-0 right-0 left-[28%] flex flex-col gap-[7px] p-2">
-        <span className="text-[11px] leading-none font-semibold tracking-[-0.01em] text-(--text-primary)">Aa</span>
+        <span className="text-[11px] leading-none font-medium tracking-[-0.01em] text-(--text-primary)">Aa</span>
         <span className="flex flex-1 flex-col justify-between rounded-[7px] border border-(--border-default) bg-(--bg-surface) p-[7px]">
           <span className="flex flex-col gap-1">
             <i className="h-[4px] w-4/5 rounded-full bg-(--text-primary)" />
@@ -94,7 +94,7 @@ function AppearanceWindow({ onClose }: { onClose: () => void }) {
       >
         <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-line-strong/50 py-2 pr-2.5 pl-2">
           <TrafficLights onClose={onClose} />
-          <h2 id={titleId} className="text-[13px] font-semibold tracking-[-0.005em]">
+          <h2 id={titleId} className="text-[13px] font-medium tracking-[-0.005em]">
             Appearance
           </h2>
           <ThemeSegmented showLabels="wide" className="justify-self-end" />

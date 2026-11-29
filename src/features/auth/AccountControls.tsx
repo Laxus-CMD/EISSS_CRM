@@ -66,8 +66,8 @@ export function AccountControls() {
   const [changing, setChanging] = useState(false)
   if (!me) return null
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 flex-1 truncate pl-0.5" title={me.user.email}>
+    <div className="flex min-w-0 items-center gap-1 lg:group-data-[collapsed=true]/side:flex-col">
+      <span className="min-w-0 flex-1 truncate pl-0.5 lg:group-data-[collapsed=true]/side:sr-only" title={me.user.email}>
         <span className="block truncate font-medium text-ink">{me.user.name}</span>
       </span>
       <IconButton label="Change password" onClick={() => setChanging(true)}>

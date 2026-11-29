@@ -18,7 +18,7 @@ function JournalLines({ path, id, title, accounts }: { path: string; id: string;
   const j = journal.data.journal
   return (
     <div>
-      <h3 className="mb-1 text-[13px] font-semibold">{title}</h3>
+      <h3 className="mb-1 text-[13px] font-medium">{title}</h3>
       <p className="mb-1 text-[12.5px] text-muted">{j.entryOn} · {j.memo}</p>
       <table className="dt">
         <caption className="sr-only">{title}</caption>

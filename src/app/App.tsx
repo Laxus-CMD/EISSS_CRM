@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
 import OverviewPage from '@/app/OverviewPage'
 import { SearchBox } from '@/app/SearchBox'
+import { AppHeader } from '@/app/AppHeader'
 import { Sidebar, type MenuItem } from '@/app/Sidebar'
 import { ToastHost } from '@/app/ToastHost'
 import { Loading } from '@/components/ui/States'
@@ -17,7 +18,9 @@ import PipelinePage from '@/features/crm/PipelinePage'
 import EmployeesPage from '@/features/employees/EmployeesPage'
 import OperationsPage from '@/features/operations/OperationsPage'
 import { useRoute, type Page, type Route } from '@/lib/route'
+import { cn } from '@/lib/cn'
 import { useAuthStore } from '@/store/useAuthStore'
+import { useSidebarStore } from '@/store/useSidebarStore'
 import { useApplyTheme } from '@/store/useThemeStore'
 
 interface PageDef extends MenuItem {
@@ -42,6 +45,7 @@ export default function App() {
   useApplyTheme()
   const phase = useAuthStore((s) => s.phase)
   const caps = useAuthStore((s) => s.me?.caps ?? null)
+  const collapsed = useSidebarStore((s) => s.collapsed)
 
   useEffect(() => {
     void useAuthStore.getState().check()
@@ -72,10 +76,11 @@ export default function App() {
   const page: Page = current.page
 
   return (
-    <div className="grid min-h-svh grid-cols-[minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)]">
+    <div className={cn('grid min-h-svh grid-cols-[minmax(0,1fr)] transition-[grid-template-columns] duration-[var(--dur-panel)] ease-[var(--ease-out)]', collapsed ? 'lg:grid-cols-[64px_minmax(0,1fr)]' : 'lg:grid-cols-[232px_minmax(0,1fr)]')}>
       <Sidebar page={page} menu={pages} search={<SearchBox />} account={<AccountControls />} />
-      <main className="min-w-0 px-4 pt-5 pb-[calc(88px+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-6 lg:pb-10">
-        <div key={page} className="w-full animate-[fade-in_200ms_ease-out]">
+      <main className="min-w-0 px-4 pt-5 pb-[calc(88px+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-0 lg:pb-10">
+        <AppHeader group={current.group} label={current.label} />
+        <div key={page} className="w-full animate-[fade-in_var(--dur-page)_var(--ease-out)]">
           {current.render(route)}
         </div>
       </main>
