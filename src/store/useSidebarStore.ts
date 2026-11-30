@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { persistStorage } from '@/lib/storage'
 
-export const SIDEBAR_STORAGE_KEY = 'eisss-crm.sidebar'
+export const SIDEBAR_STORAGE_KEY = 'laxus-crm.sidebar'
 
 interface SidebarState {
   /** Desktop only: the sidebar shrinks to an icon rail. Labels stay in the page for screen readers. */

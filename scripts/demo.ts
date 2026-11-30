@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-export const DEMO_MARKER = 'eisss-demo-data-v1'
+export const DEMO_MARKER = 'laxus-demo-data-v1'
 export const DEMO_NOTICE = 'Demo with synthetic data. Nothing is saved. Read only.'
 
 export function checkDemoBoundary(dir: string, demo: boolean): string[] {

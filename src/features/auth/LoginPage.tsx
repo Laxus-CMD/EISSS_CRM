@@ -40,7 +40,7 @@ export default function LoginPage() {
             <Building2 className="size-5" strokeWidth={1.5} aria-hidden="true" />
           </span>
           <div className="flex-1">
-            <h1 className="text-[24px] font-medium tracking-[-0.025em]">EISSS CRM</h1>
+            <h1 className="text-[24px] font-medium tracking-[-0.025em]">LAXUS CRM</h1>
             <p className="text-[13px] text-muted">Sign in with your work account.</p>
           </div>
           <ThemesButton />

@@ -6,13 +6,13 @@
 -- zero; filling it in is a reviewed data step, not a guess made here.
 --
 -- The three territories and 17 regions follow the Philippine Statistics Authority island groups
--- and regions. That is NOT confirmed as EISSS's own sales boundary (see docs/territory-intelligence.md),
+-- and regions. That is NOT confirmed as LAXUS's own sales boundary (see docs/territory-intelligence.md),
 -- so every row is marked provisional until the company says otherwise.
 CREATE TABLE territories (
   id          text PRIMARY KEY CHECK (id ~ '^TL[0-9]$'),
   name        text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 60),
   position    integer NOT NULL CHECK (position >= 1),
-  -- True until EISSS confirms its own boundaries.
+  -- True until LAXUS confirms its own boundaries.
   provisional boolean NOT NULL DEFAULT true
 );
 

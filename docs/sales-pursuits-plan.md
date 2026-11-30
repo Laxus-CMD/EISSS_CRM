@@ -32,7 +32,7 @@ A working view under CRM: **Sales Lead → Budgetary → RFQ → PO**, as a boar
 |---|---|---|
 | D1 | Is PO an open stage ("PO expected") or the same as Won? Recommended: open; booking only from a confirmed order. | live use |
 | D2 | May a deal override its account's region? Recommended: no. | phase A |
-| D3 | EISSS's own territory and region definition, including Masbate, Palawan, the two Mindoros, Marinduque and Romblon. | live reporting |
+| D3 | LAXUS's own territory and region definition, including Masbate, Palawan, the two Mindoros, Marinduque and Romblon. | live reporting |
 | D4 | Product profitability: catalog rating or the line's expected margin, and the thresholds. | classification |
 | D5 | Customer amount tier: pursuit amount or cumulative customer sales, the period, the peso thresholds. | classification |
 | D6 | The discipline list as given: Automation, Electrical, Mechanical, Asset Optimization / Digitalization. Confirm. | phase A |

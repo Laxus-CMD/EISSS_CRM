@@ -58,7 +58,7 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
         <span className="grid size-7 shrink-0 place-items-center rounded-[7px] border border-line-strong bg-interactive text-ink">
           <Boxes className="size-4" strokeWidth={1.5} aria-hidden="true" />
         </span>
-        <span className="flex-1 text-[14px] font-medium tracking-[-0.01em] lg:group-data-[collapsed=true]/side:sr-only">EISSS CRM</span>
+        <span className="flex-1 text-[14px] font-medium tracking-[-0.01em] lg:group-data-[collapsed=true]/side:sr-only">LAXUS CRM</span>
         <ThemesButton className="lg:group-data-[collapsed=true]/side:hidden" />
         <ThemeToggleButton className="lg:hidden" />
       </div>

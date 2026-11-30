@@ -15,7 +15,7 @@ import type { DocumentDetail } from '@/features/accounting/documentsApi'
 import type { DocumentKind } from '@/features/accounting/kinds'
 
 /** Must match scripts/demo.ts. The normal build must never contain it. */
-export const DEMO_DATA_MARKER = 'eisss-demo-data-v1'
+export const DEMO_DATA_MARKER = 'laxus-demo-data-v1'
 export const TIME_ZONE = 'Asia/Manila'
 
 export const addDays = (date: string, n: number): string => {

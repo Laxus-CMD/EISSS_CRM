@@ -7,13 +7,13 @@
     <meta name="theme-color" content="#f6f7f8" />
     <meta name="robots" content="noindex" />
     <link rel="stylesheet" href="/themes.css" />
-    <title>EISSS CRM</title>
+    <title>LAXUS CRM</title>
     <script>
       // Apply the saved theme before the first paint so there is no flash.
       // Keep in sync with src/store/useThemeStore.ts and src/lib/themes.ts. Tested in tests/themes.test.ts.
       var id = 'navy-light'
       try {
-        var saved = (JSON.parse(localStorage.getItem('eisss-crm.theme') || 'null') || {}).state || {}
+        var saved = (JSON.parse(localStorage.getItem('laxus-crm.theme') || 'null') || {}).state || {}
         var family = /^(navy|monochrome|matcha|coffee|pink)$/.test(saved.family) ? saved.family : 'navy'
         var pref = saved.theme === 'light' || saved.theme === 'dark' ? saved.theme : 'system'
         var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
@@ -37,7 +37,7 @@
     </script>
   </head>
   <body>
-    <div id="root"><noscript>EISSS CRM needs JavaScript to run.</noscript></div>
+    <div id="root"><noscript>LAXUS CRM needs JavaScript to run.</noscript></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

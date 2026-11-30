@@ -52,7 +52,7 @@ export const GEO = {
   "sourceSha256": "bbe19145cbe6b954d44540f5d795c6b02642d3dae835511091abfd37ab044515",
   "sourceData": "National Mapping and Resource Information Authority (NAMRIA), Philippine Statistics Authority (PSA), OCHA Philippines, 2020",
   "licence": "Creative Commons Attribution 3.0 Intergovernmental Organisations (CC BY 3.0 IGO)",
-  "attribution": "Boundaries: geoBoundaries (NAMRIA, PSA, OCHA), CC BY 3.0 IGO. Simplified and grouped by EISSS.",
+  "attribution": "Boundaries: geoBoundaries (NAMRIA, PSA, OCHA), CC BY 3.0 IGO. Simplified and grouped by LAXUS.",
   "assignment": "psa-island-groups-2026-11-unconfirmed",
   "assignmentNote": "Philippine Statistics Authority island groups. Not confirmed as the company definition of TL1, TL2 and TL3.",
   "ambiguousProvinces": [

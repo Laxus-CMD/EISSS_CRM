@@ -29,7 +29,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: ci
-          POSTGRES_DB: eisss_crm_test
+          POSTGRES_DB: laxus_crm_test
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U postgres"
@@ -37,7 +37,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/eisss_crm_test
+      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/laxus_crm_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

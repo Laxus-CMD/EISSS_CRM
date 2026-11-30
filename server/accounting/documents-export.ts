@@ -12,7 +12,7 @@ import { columns, readDocument, requireEntity, type DocumentRow } from './docume
  * entry in the same transaction as the read, so a failed audit fails the request.
  */
 
-export const EXPORT_FORMAT = 'eisss-invoice-export-v0'
+export const EXPORT_FORMAT = 'laxus-invoice-export-v0'
 export const EXPORT_NOTICE = 'Not the official tax office format. The tax office format is not confirmed yet.'
 export const SYNTHETIC_NOTICE = 'Synthetic data, not valid for official use.'
 export const EXPORT_CAP = 1000

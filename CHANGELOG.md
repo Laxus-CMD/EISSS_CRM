@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to EISSS CRM. Newest first.
+Notable changes to LAXUS CRM. Newest first.
 
 ## Unreleased
 

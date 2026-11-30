@@ -11,7 +11,7 @@ import { SAMPLE_EXTRA_USERS } from './sample.ts'
  */
 export const SEED_USERS: { email: string; name: string; roles: Role[] }[] = [
   ...ROLES.map((role): { email: string; name: string; roles: Role[] } => ({
-    email: `${role.replace('_', '.')}@eisss.test`,
+    email: `${role.replace('_', '.')}@laxus.test`,
     name: `Sample ${ROLE_INFO[role].label}`,
     // Everyone with a login is an employee too.
     roles: role === 'employee' ? ['employee'] : ['employee', role],

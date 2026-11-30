@@ -14,7 +14,7 @@ This repository and the GitHub Pages demo are public, and the app bundle is serv
 
 ## Geometry
 
-`scripts/geo/build-territories.mjs` turns geoBoundaries provinces (CC BY 3.0 IGO, attribution required and shown under the map) into three unified shapes with their islands, as small SVG path data, with provenance and the input file's SHA-256. Provinces are assigned by the Philippine Statistics Authority island groups. **That is not confirmed as EISSS's own TL1 to TL3 definition.** Masbate, Palawan, Occidental and Oriental Mindoro, Marinduque and Romblon are Luzon by that convention and arguable.
+`scripts/geo/build-territories.mjs` turns geoBoundaries provinces (CC BY 3.0 IGO, attribution required and shown under the map) into three unified shapes with their islands, as small SVG path data, with provenance and the input file's SHA-256. Provinces are assigned by the Philippine Statistics Authority island groups. **That is not confirmed as LAXUS's own TL1 to TL3 definition.** Masbate, Palawan, Occidental and Oriental Mindoro, Marinduque and Romblon are Luzon by that convention and arguable.
 
 The map is plain SVG with a CSS camera: three shapes need nothing heavier. MapLibre becomes worth its weight when there are hundreds of point markers, clustering, or detail that changes with zoom. Markers should then be stored as longitude and latitude and drawn through the same projection.
 

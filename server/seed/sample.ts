@@ -24,32 +24,32 @@ const DEPARTMENTS = ['Leadership', 'Sales', 'Finance', 'Operations', 'People']
 
 /** email → [department, job title, manager email] */
 const PEOPLE: Record<string, [string, string, string | null]> = {
-  'leadership@eisss.test': ['Leadership', 'Managing Director', null],
-  'director@eisss.test': ['Sales', 'Sales Director', 'leadership@eisss.test'],
-  'sales.manager@eisss.test': ['Sales', 'Sales Manager', 'director@eisss.test'],
-  'sales.rep@eisss.test': ['Sales', 'Account Executive', 'sales.manager@eisss.test'],
-  'sales.rep.east@eisss.test': ['Sales', 'Account Executive', 'director@eisss.test'],
-  'employee@eisss.test': ['Sales', 'Sales Coordinator', 'sales.manager@eisss.test'],
-  'finance.staff@eisss.test': ['Finance', 'Accountant', 'leadership@eisss.test'],
-  'finance.approver@eisss.test': ['Finance', 'Finance Manager', 'leadership@eisss.test'],
-  'operations@eisss.test': ['Operations', 'Operations Manager', 'leadership@eisss.test'],
-  'hr@eisss.test': ['People', 'HR Officer', 'leadership@eisss.test'],
-  'admin@eisss.test': ['Leadership', 'Systems Administrator', 'leadership@eisss.test'],
+  'leadership@laxus.test': ['Leadership', 'Managing Director', null],
+  'director@laxus.test': ['Sales', 'Sales Director', 'leadership@laxus.test'],
+  'sales.manager@laxus.test': ['Sales', 'Sales Manager', 'director@laxus.test'],
+  'sales.rep@laxus.test': ['Sales', 'Account Executive', 'sales.manager@laxus.test'],
+  'sales.rep.east@laxus.test': ['Sales', 'Account Executive', 'director@laxus.test'],
+  'employee@laxus.test': ['Sales', 'Sales Coordinator', 'sales.manager@laxus.test'],
+  'finance.staff@laxus.test': ['Finance', 'Accountant', 'leadership@laxus.test'],
+  'finance.approver@laxus.test': ['Finance', 'Finance Manager', 'leadership@laxus.test'],
+  'operations@laxus.test': ['Operations', 'Operations Manager', 'leadership@laxus.test'],
+  'hr@laxus.test': ['People', 'HR Officer', 'leadership@laxus.test'],
+  'admin@laxus.test': ['Leadership', 'Systems Administrator', 'leadership@laxus.test'],
 }
 
 /** [name, customer, supplier, owner email, phone, website, contacts] */
 const ACCOUNTS: [string, boolean, boolean, string, string, string, [string, string][]][] = [
-  ['Bluefin Marine Supply', true, false, 'sales.rep@eisss.test', '+1 555 0110', 'https://bluefin.example', [['Mara Quint', 'Purchasing Lead'], ['Theo Varga', 'Operations']]],
-  ['Copperleaf Studios', true, false, 'sales.rep@eisss.test', '+1 555 0111', 'https://copperleaf.example', [['Ines Albano', 'Studio Manager']]],
-  ['Granite Peak Builders', true, false, 'sales.manager@eisss.test', '+1 555 0112', 'https://granitepeak.example', [['Rolf Danner', 'Project Director']]],
-  ['Lanternfish Foods', true, false, 'sales.rep.east@eisss.test', '+1 555 0113', 'https://lanternfish.example', [['Priya Moss', 'Buyer']]],
-  ['Northgate Paper Mills', false, true, 'director@eisss.test', '+1 555 0114', 'https://northgate.example', [['Elsa Brandt', 'Account Manager']]],
-  ['Saffron Lane Hotels', true, true, 'sales.rep.east@eisss.test', '+1 555 0115', 'https://saffronlane.example', []],
+  ['Bluefin Marine Supply', true, false, 'sales.rep@laxus.test', '+1 555 0110', 'https://bluefin.example', [['Mara Quint', 'Purchasing Lead'], ['Theo Varga', 'Operations']]],
+  ['Copperleaf Studios', true, false, 'sales.rep@laxus.test', '+1 555 0111', 'https://copperleaf.example', [['Ines Albano', 'Studio Manager']]],
+  ['Granite Peak Builders', true, false, 'sales.manager@laxus.test', '+1 555 0112', 'https://granitepeak.example', [['Rolf Danner', 'Project Director']]],
+  ['Lanternfish Foods', true, false, 'sales.rep.east@laxus.test', '+1 555 0113', 'https://lanternfish.example', [['Priya Moss', 'Buyer']]],
+  ['Northgate Paper Mills', false, true, 'director@laxus.test', '+1 555 0114', 'https://northgate.example', [['Elsa Brandt', 'Account Manager']]],
+  ['Saffron Lane Hotels', true, true, 'sales.rep.east@laxus.test', '+1 555 0115', 'https://saffronlane.example', []],
 ]
 
 export const SAMPLE_EXTRA_USERS = [
-  { email: 'sales.rep.east@eisss.test', name: 'Sample Sales Rep East', roles: ['employee', 'sales_rep'] },
-  { email: 'former.rep@eisss.test', name: 'Sample Former Rep', roles: ['employee', 'sales_rep'] },
+  { email: 'sales.rep.east@laxus.test', name: 'Sample Sales Rep East', roles: ['employee', 'sales_rep'] },
+  { email: 'former.rep@laxus.test', name: 'Sample Former Rep', roles: ['employee', 'sales_rep'] },
 ]
 
 async function userId(t: Queryable, email: string): Promise<string | null> {
@@ -94,8 +94,8 @@ export async function seedSample(db: Db, log: (msg: string) => void = () => {}):
       const { rows } = await t.query<{ name: string }>('SELECT name FROM users WHERE lower(email) = lower($1)', [email])
       await add(email, rows[0]?.name ?? email, department, title, manager)
     }
-    await add('warehouse.lead@eisss.test', 'Sample Warehouse Lead', 'Operations', 'Warehouse Lead', 'operations@eisss.test', 'active', false)
-    await add('former.rep@eisss.test', 'Sample Former Rep', 'Sales', 'Account Executive', 'hr@eisss.test', 'inactive')
+    await add('warehouse.lead@laxus.test', 'Sample Warehouse Lead', 'Operations', 'Warehouse Lead', 'operations@laxus.test', 'active', false)
+    await add('former.rep@laxus.test', 'Sample Former Rep', 'Sales', 'Account Executive', 'hr@laxus.test', 'inactive')
 
     for (const [name, isCustomer, isSupplier, owner, phone, website, contacts] of ACCOUNTS) {
       const ownerId = await userId(t, owner)
@@ -121,20 +121,20 @@ export async function seedSample(db: Db, log: (msg: string) => void = () => {}):
 
 /** [full name, company, source, status, owner email] */
 const LEADS: [string, string, string, 'new' | 'working' | 'disqualified', string][] = [
-  ['Noor Halvorsen', 'Tidewater Ferries', 'Trade fair', 'new', 'sales.rep@eisss.test'],
-  ['Benedikt Sato', 'Orchid Lane Clinics', 'Referral', 'working', 'sales.rep@eisss.test'],
-  ['Marisol Achebe', 'Cobalt Ridge Mining', 'Website form', 'working', 'sales.manager@eisss.test'],
-  ['Teodor Lindqvist', 'Pinecone Schools', 'Cold call', 'disqualified', 'sales.rep.east@eisss.test'],
+  ['Noor Halvorsen', 'Tidewater Ferries', 'Trade fair', 'new', 'sales.rep@laxus.test'],
+  ['Benedikt Sato', 'Orchid Lane Clinics', 'Referral', 'working', 'sales.rep@laxus.test'],
+  ['Marisol Achebe', 'Cobalt Ridge Mining', 'Website form', 'working', 'sales.manager@laxus.test'],
+  ['Teodor Lindqvist', 'Pinecone Schools', 'Cold call', 'disqualified', 'sales.rep.east@laxus.test'],
 ]
 
 /** [deal name, account name, stage name, amount in centavos or null, close in days, owner email] */
 const DEALS: [string, string, string, number | null, number | null, string][] = [
-  ['Harbor dredging supplies', 'Bluefin Marine Supply', 'Qualify', 48_000_000, 30, 'sales.rep@eisss.test'],
-  ['Studio fit-out', 'Copperleaf Studios', 'Proposal', 12_500_000, 14, 'sales.rep@eisss.test'],
-  ['Site safety kits', 'Granite Peak Builders', 'Negotiation', null, 7, 'sales.manager@eisss.test'],
-  ['Cold room expansion', 'Lanternfish Foods', 'Proposal', 31_000_000, 21, 'sales.rep.east@eisss.test'],
-  ['Annual linen contract', 'Saffron Lane Hotels', 'Won', 22_000_000, null, 'sales.rep.east@eisss.test'],
-  ['Hull coating trial', 'Bluefin Marine Supply', 'Lost', 3_500_000, null, 'sales.rep@eisss.test'],
+  ['Harbor dredging supplies', 'Bluefin Marine Supply', 'Qualify', 48_000_000, 30, 'sales.rep@laxus.test'],
+  ['Studio fit-out', 'Copperleaf Studios', 'Proposal', 12_500_000, 14, 'sales.rep@laxus.test'],
+  ['Site safety kits', 'Granite Peak Builders', 'Negotiation', null, 7, 'sales.manager@laxus.test'],
+  ['Cold room expansion', 'Lanternfish Foods', 'Proposal', 31_000_000, 21, 'sales.rep.east@laxus.test'],
+  ['Annual linen contract', 'Saffron Lane Hotels', 'Won', 22_000_000, null, 'sales.rep.east@laxus.test'],
+  ['Hull coating trial', 'Bluefin Marine Supply', 'Lost', 3_500_000, null, 'sales.rep@laxus.test'],
 ]
 
 /** Sample leads, deals and follow-ups. Runs once: if a sample deal exists, it does nothing. */
