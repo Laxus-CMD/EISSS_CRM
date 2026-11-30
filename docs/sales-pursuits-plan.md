@@ -56,6 +56,17 @@ A working view under CRM: **Sales Lead → Budgetary → RFQ → PO**, as a boar
 6. quota_category has no writer yet: copy it from the item onto the order line when the line is made.
 7. Server routes for territory data must re-check canSeeTerritory and the account row scope.
 
+- **Phase B1 (the tracker's server): built and verified, committed.** `GET /api/pursuits` (combined filters, sort, group, paging, and per-stage counts and value under the same filters), `GET /api/pursuits/:id`, `PUT /:id/lines`, the thread (`GET` and `POST /:id/thread`), `GET /api/regions`, `PUT /api/accounts/:id/region`, and winnability on deals. Index migration 023. 56 new tests. CRA: pass with warnings; its three recommended fixes (a false "unclassified" discipline, fractional thresholds, a thread that hid its newest entries) and the cheap ones (archived re-check after the lock, winnability in the create audit, boundary, time-zone and archived-write tests) are in. Verified sequentially with one worker: typecheck, lint and every server slice exit 0 (39 server and shared files).
+- **Checked against the code during the review:** follow-ups use exactly the account row rule, so they cannot leak more than the account does; quotes and orders are withheld unless the person has salesRead; stage moves still go only through `PATCH /api/deals/:id`, so the database always logs them; the index on `sales_orders(deal_id)` and `quotes(deal_id)` was missing and is added in 023.
+
+## Carried into B2 (screens)
+
+1. Replacing lines does not bump the deal version, so two editors at once is last-writer-wins. The screen must reload before saving and say so.
+2. The thread shows the latest 500 entries; add paging if a thread ever needs more.
+3. The account payload has no region field yet: the screen reads region and territory from the pursuit, and needs the account picker to use `PUT /api/accounts/:id/region`.
+4. Operations cannot set a region on a supplier-only account (it uses the sales edit rule). Supplier accounts are not pursuit customers, so this is acceptable unless the owner says otherwise.
+5. Measure the list with `EXPLAIN ANALYZE` at several thousand deals before phase C; if slow, replace the per-row subqueries with one aggregate join per page. The board totals and rows are separate statements, so under heavy concurrent writes they can differ by a moment: take them in one snapshot in phase C.
+
 ## Resume point
 
-Phase A is committed. Next: phase B, the tracker and thread: server/core/pursuits (one list endpoint with combined filters, sort and group; a pursuit shown once however many lines match), the board, table and thread UI, the #/deals alias, demo parity. Stage rename waits for D1.
+Phase B1 is committed. Next: phase B2, the screens: the Sales Pursuits page (board and searchable table over the same rows, with a shared filter bar and the date-basis control), the pursuit detail with lines and the thread, region assignment on accounts, the `#/deals` alias, and demo parity. The stage rename still waits for D1.

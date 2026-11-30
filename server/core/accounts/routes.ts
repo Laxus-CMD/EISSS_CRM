@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { Db } from '../../db.ts'
 import { actorOf, forbidden, HttpError, parse } from '../../http.ts'
 import { likePattern, line, multiline, optionalEmail, phone, uuid, version, website } from '../../validation.ts'
+import { setAccountRegion } from '../pursuits/regions.ts'
 import { createAccount, getAccount, listAccounts, ownerCandidates, setArchived, updateAccount } from './service.ts'
 
 const fields = {
@@ -94,6 +95,13 @@ export function accountRoutes(db: Db): Router {
     const id = idOf(req.params.id, 'account')
     const { version: v, ...patch } = parse(updateBody, req.body)
     res.json({ account: await db.tx((t) => updateAccount(t, actorOf(req), id, v, patch, req.ip)) })
+  })
+
+  // Sets or clears the account's region. Its territory follows from the region.
+  router.put('/:id/region', async (req, res) => {
+    const id = idOf(req.params.id, 'account')
+    const { version: v, regionId } = parse(z.strictObject({ version, regionId: z.uuid().nullable() }), req.body)
+    res.json({ account: await db.tx((t) => setAccountRegion(t, actorOf(req), id, v, regionId, req.ip)) })
   })
 
   router.post('/:id/archive', async (req, res) => {

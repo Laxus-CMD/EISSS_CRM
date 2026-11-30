@@ -8,6 +8,7 @@ import { idOf } from '../accounts/routes.ts'
 import { createDeal, getDeal, listDeals, pipelineByStage, setDealArchived, updateDeal, wonThisMonth } from './service.ts'
 import { createStage, listStages, setStageArchived, updateStage } from './stages.ts'
 
+const winnability = z.enum(['high', 'medium', 'low'])
 const fields = {
   name: line(160, 'Name').min(1, 'Name the deal.'),
   ownerId: uuid,
@@ -23,6 +24,7 @@ const createBody = z.strictObject({
   amountMinor: amountMinor.default(null),
   expectedCloseOn: isoDate.nullable().default(null),
   lostReason: optionalLine(200, 'Reason').default(null),
+  winnability: winnability.nullable().default(null),
 })
 const updateBody = z
   .strictObject({
@@ -34,6 +36,7 @@ const updateBody = z
     amountMinor: amountMinor.optional(),
     expectedCloseOn: isoDate.nullable().optional(),
     lostReason: optionalLine(200, 'Reason').optional(),
+    winnability: winnability.nullable().optional(),
   })
   .refine((b) => Object.keys(b).length > 1, 'Nothing to change.')
 const versionBody = z.strictObject({ version })
