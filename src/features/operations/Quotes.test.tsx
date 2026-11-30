@@ -89,8 +89,8 @@ describe('Quotes tab', () => {
     api([role])
     render(<App />)
     await screen.findByRole('navigation', { name: 'Main menu' })
-    if (visible) expect(await screen.findByRole('tab', { name: 'Quotes' })).toBeInTheDocument()
-    else expect(screen.queryByRole('tab', { name: 'Quotes' })).toBeNull()
+    if (visible) expect(await screen.findByRole('link', { name: 'Quotes' })).toBeInTheDocument()
+    else expect(screen.queryByRole('link', { name: 'Quotes' })).toBeNull()
   })
 
   it('lists quotes with status pills, Expired computed, totals and filters', async () => {

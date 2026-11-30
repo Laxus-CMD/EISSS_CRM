@@ -19,7 +19,7 @@
   --border-default: #d5e2d2;
   --text-primary: #1a2e1d;
   --text-secondary: #435c47;
-  --text-muted: #6c8570;
+  --text-muted: #55705b;
   --accent-primary: #3f7d4c;
   --accent-hover: #2e6139;
   --accent-contrast: #ffffff;
@@ -49,7 +49,7 @@
   --border-default: #e4e4e7;
   --text-primary: #09090b;
   --text-secondary: #525259;
-  --text-muted: #71717a;
+  --text-muted: #6a6a73;
   --accent-primary: #18181b;
   --accent-hover: #3f3f46;
   --accent-contrast: #ffffff;
@@ -128,34 +128,34 @@
   --accent-text: #d49a6a;
 }
 
-}/* Navy (default): near-monochrome graphite. Navy is kept for links and focus, not surfaces. */
+/* Navy (default): Porcelain by day, Obsidian by night. Cool neutrals, one restrained blue. */
 :root,
 [data-theme='navy-light'] {
-  --bg-page: #f4f4f5;
+  --bg-page: #f6f7f8;
   --bg-surface: #ffffff;
-  --bg-subtle: #ededef;
-  --border-default: #e2e2e6;
-  --text-primary: #111113;
-  --text-secondary: #4b4b52;
-  --text-muted: #5c5c65;
-  --accent-primary: #18181b;
-  --accent-hover: #2f2f35;
+  --bg-subtle: #eceef1;
+  --border-default: #dde0e5;
+  --text-primary: #0f1115;
+  --text-secondary: #474d59;
+  --text-muted: #5d6471;
+  --accent-primary: #2b59c3;
+  --accent-hover: #234aa6;
   --accent-contrast: #ffffff;
-  --accent-text: #1d4ed8;
+  --accent-text: #234ba8;
 }
 
 [data-theme='navy-dark'] {
-  --bg-page: #141416;
-  --bg-surface: #1c1c1f;
-  --bg-subtle: #26262a;
-  --border-default: #2c2c31;
-  --text-primary: #f4f4f5;
-  --text-secondary: #b4b4bb;
-  --text-muted: #a0a0a9;
-  --accent-primary: #f4f4f5;
-  --accent-hover: #d4d4d8;
-  --accent-contrast: #111113;
-  --accent-text: #9db8ff;
+  --bg-page: #101113;
+  --bg-surface: #17191d;
+  --bg-subtle: #202329;
+  --border-default: #2b2e35;
+  --text-primary: #f3f4f6;
+  --text-secondary: #a8adb8;
+  --text-muted: #8a909c;
+  --accent-primary: #8baff3;
+  --accent-hover: #a6c2f7;
+  --accent-contrast: #0b1220;
+  --accent-text: #8baff3;
 }
 
 /* Same in every theme of a mode. */

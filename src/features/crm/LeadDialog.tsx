@@ -5,7 +5,8 @@ import { ConflictNote } from '@/components/ui/ConflictNote'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input, Label, Select, Textarea } from '@/components/ui/Field'
 import { accountsApi } from '@/features/accounts/api'
-import { ApiError } from '@/lib/api'
+import { pursuitsApi } from '@/features/pursuits/api'
+import { ApiError, get } from '@/lib/api'
 import { useLoad } from '@/lib/useLoad'
 import { fieldError, useVersionedSave } from '@/lib/useVersionedSave'
 import { useSaveStore } from '@/store/useSaveStore'
@@ -98,13 +99,17 @@ export function LeadDialog({ lead, onClose, onSaved }: { lead?: Lead; onClose: (
 }
 
 /** Turns a lead into an account, a contact and optionally a deal, all in one save. */
-export function ConvertDialog({ lead, onClose, onDone }: { lead: Lead; onClose: () => void; onDone: (accountId: string) => void }) {
+export function ConvertDialog({ lead, onClose, onDone }: { lead: Lead; onClose: () => void; onDone: (accountId: string, dealId: string | null) => void }) {
   const stages = useLoad(() => crmApi.stages(), 'stages')
   const accounts = useLoad(() => accountsApi.list({}), 'convert-accounts')
+  // One id for this attempt: a double click or a retry after a lost reply is answered with the first result.
+  const [requestId] = useState(() => crypto.randomUUID())
+  const regions = useLoad(() => pursuitsApi.regions(), 'convert-regions')
+  const [regionId, setRegionId] = useState('')
+  const [contactChoice, setContactChoice] = useState<'new' | 'none' | string>('new')
   const [mode, setMode] = useState<'new' | 'existing'>('new')
   const [name, setName] = useState(lead.companyName ?? lead.fullName)
   const [accountId, setAccountId] = useState('')
-  const [contact, setContact] = useState(true)
   const [withDeal, setWithDeal] = useState(false)
   const [dealName, setDealName] = useState(lead.companyName ? `${lead.companyName} first deal` : 'First deal')
   const [stageId, setStageId] = useState('')
@@ -113,6 +118,12 @@ export function ConvertDialog({ lead, onClose, onDone }: { lead: Lead; onClose: 
   const [busy, setBusy] = useState(false)
   const track = useSaveStore((s) => s.track)
   const openStages = stages.data?.stages.filter((s) => s.kind === 'open') ?? []
+  const contacts = useLoad(
+    () => (mode === 'existing' && accountId ? get<{ contacts: { id: string; fullName: string }[] }>(`/contacts?account=${accountId}`) : Promise.resolve({ contacts: [] })),
+    `convert-contacts-${mode}-${accountId}`,
+  )
+  const existingContacts = contacts.state === 'ready' ? contacts.data.contacts : []
+  const chosenContact = existingContacts.some((c) => c.id === contactChoice) ? contactChoice : contactChoice === 'none' ? 'none' : 'new'
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -125,11 +136,14 @@ export function ConvertDialog({ lead, onClose, onDone }: { lead: Lead; onClose: 
         crmApi.convertLead(lead.id, {
           version: lead.version,
           account: mode === 'new' ? { mode, name, isCustomer: true, isSupplier: false } : { mode, accountId },
-          createContact: contact,
+          createContact: chosenContact === 'new',
+          contactId: chosenContact !== 'new' && chosenContact !== 'none' ? chosenContact : null,
+          regionId: mode === 'new' && regionId ? regionId : null,
+          requestId,
           deal: withDeal ? { name: dealName, stageId: stageId || openStages[0]!.id, amountMinor: money.ok ? money.minor : null, expectedCloseOn: null } : null,
         }),
       )
-      onDone(res.accountId)
+      onDone(res.accountId, res.dealId)
     } catch (err) {
       setError(err instanceof ApiError ? (Object.values(err.fields)[0] ?? err.message) : 'Could not convert.')
     } finally {
@@ -168,10 +182,33 @@ export function ConvertDialog({ lead, onClose, onDone }: { lead: Lead; onClose: 
             </Select>
           </Label>
         )}
-        <label className="flex items-center gap-2 text-[13.5px]">
-          <input type="checkbox" checked={contact} onChange={(e) => setContact(e.target.checked)} className="accent-(--accent-primary)" />
-          Add {lead.fullName} as a contact
-        </label>
+        {mode === 'new' ? (
+          <Label label="Region (gives the territory)">
+            <Select value={regionId} onChange={(e) => setRegionId(e.target.value)}>
+              <option value="">Not set yet</option>
+              {(regions.data?.territories ?? []).map((t) => (
+                <optgroup key={t.id} label={`${t.id} · ${t.name}${t.provisional ? ' (provisional)' : ''}`}>
+                  {t.regions.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </Select>
+          </Label>
+        ) : null}
+        <Label label="Contact">
+          <Select value={chosenContact} onChange={(e) => setContactChoice(e.target.value)}>
+            <option value="new">Add {lead.fullName} as a new contact</option>
+            {existingContacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                Use existing: {c.fullName}
+              </option>
+            ))}
+            <option value="none">No contact</option>
+          </Select>
+        </Label>
         <label className="flex items-center gap-2 text-[13.5px]">
           <input type="checkbox" checked={withDeal} onChange={(e) => setWithDeal(e.target.checked)} className="accent-(--accent-primary)" />
           Start a deal
@@ -197,7 +234,7 @@ export function ConvertDialog({ lead, onClose, onDone }: { lead: Lead; onClose: 
         ) : null}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={busy || (mode === 'existing' && !accountId) || (mode === 'new' && !name.trim())}>
+          <Button type="submit" variant="primary" disabled={busy || (mode === 'existing' && (!accountId || contacts.state === 'loading')) || (mode === 'new' && !name.trim())}>
             {busy ? 'Converting…' : 'Convert'}
           </Button>
         </div>

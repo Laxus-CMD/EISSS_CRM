@@ -24,7 +24,7 @@ export function Pill({ tone = 'accent', children, className }: { tone?: Tone; ch
 /** Marks records that came from the sample data seed. */
 export function SampleBadge() {
   return (
-    <Pill tone="neutral" className="uppercase tracking-[0.04em]">
+    <Pill tone="neutral">
       Sample
     </Pill>
   )

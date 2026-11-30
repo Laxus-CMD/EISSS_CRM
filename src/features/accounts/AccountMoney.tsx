@@ -21,7 +21,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="m-0 text-[18px] font-semibold tracking-[-0.01em] tabular-nums">{children}</dd>
+      <dd className="m-0 text-[18px] font-medium tracking-[-0.01em] tabular-nums">{children}</dd>
     </div>
   )
 }
@@ -95,7 +95,7 @@ function Ready({ data, offset, onPage, link }: { data: AccountMoneyData; offset:
         </div>
       ) : (
         <>
-          <h3 className="mt-5 mb-2 text-[13px] font-semibold">Invoices</h3>
+          <h3 className="mt-5 mb-2 text-[13px] font-medium">Invoices</h3>
           {invoices.items.length ? (
             <div className="overflow-x-auto">
               <table className="dt min-w-[560px]">
@@ -143,7 +143,7 @@ function Ready({ data, offset, onPage, link }: { data: AccountMoneyData; offset:
             <p className="text-[13px] text-muted">No invoices on this page.</p>
           )}
 
-          <h3 className="mt-5 mb-2 text-[13px] font-semibold">Payments received</h3>
+          <h3 className="mt-5 mb-2 text-[13px] font-medium">Payments received</h3>
           {receipts.items.length ? (
             <div className="overflow-x-auto">
               <table className="dt min-w-[480px]">

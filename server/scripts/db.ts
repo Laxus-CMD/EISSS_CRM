@@ -19,7 +19,9 @@ import { email as emailRule, password as passwordRule, personName } from '../val
 
 const command = process.argv[2]
 const config = loadConfig()
-const db = await connectDb(config.DATABASE_URL, { poolMax: 2 })
+// Chores talk to Postgres directly. On Neon that is DATABASE_URL_UNPOOLED, because the pooled
+// address goes through PgBouncer, which is meant for the running API and not for schema changes.
+const db = await connectDb(process.env.DATABASE_URL_UNPOOLED || config.DATABASE_URL, { poolMax: 2 })
 const scrypt = { N: config.SCRYPT_N, r: 8, p: 1 }
 
 try {
@@ -59,8 +61,28 @@ try {
       await audit(t, { action: 'cli.admin_granted', actorId: null, targetType: 'user', targetId: id })
     })
     console.log(`${email} is an admin.`)
+  } else if (command === 'grant-runtime') {
+    // Gives an existing login role the rights the running API needs and nothing more: read and write
+    // rows, no schema changes, no way to edit or delete the audit log, and read-only on the migration
+    // ledger. Safe to repeat. Run it again after new migrations add tables.
+    const role = process.argv[3] ?? ''
+    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error('Usage: grant-runtime <role>  (lowercase letters, digits and underscores)')
+    const { rows } = await db.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role])
+    if (!rows.length) throw new Error(`Role "${role}" does not exist. Create it first with CREATE ROLE ${role} LOGIN PASSWORD '...'.`)
+    await db.exec(`
+      GRANT CONNECT ON DATABASE ${'"' + (await db.query<{ d: string }>('SELECT current_database() AS d')).rows[0]!.d.replace(/"/g, '""') + '"'} TO "${role}";
+      GRANT USAGE ON SCHEMA public TO "${role}";
+      REVOKE CREATE ON SCHEMA public FROM "${role}";
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${role}";
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${role}";
+      REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM "${role}";
+      REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON schema_migrations FROM "${role}";
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "${role}";
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "${role}";
+    `)
+    console.log(`Runtime rights granted to ${role}.`)
   } else {
-    throw new Error('Usage: node server/scripts/db.ts <migrate|seed|create-admin>')
+    throw new Error('Usage: node server/scripts/db.ts <migrate|seed|create-admin|grant-runtime>')
   }
 } catch (err) {
   console.error(err instanceof Error ? err.message : err)

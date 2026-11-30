@@ -1,8 +1,8 @@
 import type { Capabilities } from '@shared/access'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/States'
-import { SegmentedTabs } from '@/components/ui/Tabs'
-import { navigate, type Route } from '@/lib/route'
+import { SectionNav } from '@/components/ui/Tabs'
+import { routeHref, type Route } from '@/lib/route'
 import { useCaps } from '@/store/useAuthStore'
 import { ItemsTab } from './ItemsTab'
 import { OrdersTab } from './OrdersTab'
@@ -35,11 +35,9 @@ export default function OperationsPage({ route }: { route: Route }) {
       {tab ? (
         <>
           <div className="mb-5">
-            <SegmentedTabs
+            <SectionNav
               label="Operations sections"
-              value={tab.value}
-              onChange={(t) => navigate({ page: 'operations', ...(t === tabs[0]!.value ? {} : { tab: t }) })}
-              options={tabs.map(({ value, label }) => ({ value, label }))}
+              items={tabs.map(({ value, label }) => ({ key: value, label, current: value === tab.value, href: routeHref({ page: 'operations', ...(value === tabs[0]!.value ? {} : { tab: value }) }) }))}
             />
           </div>
           {tab.value === 'items' ? <ItemsTab /> : tab.value === 'stock' ? <StockTab /> : tab.value === 'quotes' ? <QuotesTab /> : tab.value === 'orders' ? <OrdersTab openId={route.id} /> : tab.value === 'purchasing' ? <PurchasingTab /> : tab.value === 'projects' ? <ProjectsTab openId={route.id} /> : <SuppliersTab />}

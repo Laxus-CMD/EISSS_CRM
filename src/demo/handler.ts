@@ -2,9 +2,13 @@
  * The demo's stand-in for the API. It answers the GET endpoints the screens call from the data in
  * data.ts, applies the same role rules (through shared/access.ts) and refuses every write.
  */
-import { capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
+import { canSeeTerritory, capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
 import { dueGroup, DUE_GROUPS, type DueGroup } from '@shared/due'
 import type { Item } from '@/features/operations/api'
+import { filtersFromQuery } from '@/features/pursuits/filters'
+import { buildDemoPursuits, DEMO_RULES, demoFeedItem, demoPursuitDetail, demoRegions, demoThread } from './pursuits'
+import { queryPursuits } from './pursuitQuery'
+import { DEMO_TERRITORY_SNAPSHOTS, demoFollowUps, demoTerritoryAccess, demoTerritoryOverview, demoTerritoryProfile } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
 
 export interface Answer { status: number; json: unknown }
@@ -119,6 +123,70 @@ export function createHandler(demo: Demo = buildDemo()) {
         .filter((c) => (flag(q, 'archived') ? c.archivedAt : !c.archivedAt))
         .map((c) => ({ ...c, canEdit: sees(write, accountOwner(c.account.id)) }))
       return ok({ contacts: page(rows, q, 200), total: rows.length })
+    }
+    if (path === '/territory/snapshot') {
+      if (!canSeeTerritory(caps)) return denied
+      return ok(DEMO_TERRITORY_SNAPSHOTS)
+    }
+    if (path === '/territory/access') {
+      if (caps.accountsRead === 'none') return denied
+      return ok({ territories: demoTerritoryAccess(canSeeTerritory(caps)) })
+    }
+    if (path === '/territory/follow-ups') {
+      if (caps.accountsRead === 'none') return denied
+      const id = q.get('territory') ?? ''
+      if (!demoTerritoryAccess(canSeeTerritory(caps)).some((t) => t.id === id)) return fail(403, 'You do not have access to this territory.')
+      const first = visibleDeals.find((d) => !d.archivedAt)
+      return ok(demoFollowUps(id, today, first ? { id: first.id, name: first.name } : null))
+    }
+    if (path === '/territory/profile') {
+      if (caps.accountsRead === 'none') return denied
+      const id = q.get('territory') ?? ''
+      if (!demoTerritoryAccess(canSeeTerritory(caps)).some((t) => t.id === id)) return fail(403, 'You do not have access to this territory.')
+      const period = ['Q1', 'Q2', 'Q3', 'Q4', 'FY'].includes(q.get('period') ?? '') ? q.get('period')! : 'FY'
+      return ok(demoTerritoryProfile(id, Number(q.get('year')) || new Date().getFullYear(), period, canSeeTerritory(caps), demo.accounts))
+    }
+    if (path === '/territory/overview') {
+      if (caps.accountsRead === 'none') return denied
+      const want = q.get('territory')
+      if (want && !demoTerritoryAccess(canSeeTerritory(caps)).some((t) => t.id === want)) return fail(403, 'You do not have access to this territory.')
+      const period = ['Q1', 'Q2', 'Q3', 'Q4', 'FY'].includes(q.get('period') ?? '') ? q.get('period')! : 'FY'
+      return ok(demoTerritoryOverview(Number(q.get('year')) || new Date().getFullYear(), period, canSeeTerritory(caps)))
+    }
+    if (path === '/regions') {
+      if (caps.accountsRead === 'none') return denied
+      return ok(demoRegions())
+    }
+    if (path === '/pursuits') {
+      if (caps.accountsRead === 'none') return denied
+      const { filters } = filtersFromQuery(url.search.slice(1))
+      const data = buildDemoPursuits(demo, visibleDeals, TIME_ZONE)
+      const limit = Math.min(Math.max(Number(q.get('limit') ?? 200) || 200, 1), 500)
+      const offset = Math.max(Number(q.get('offset') ?? 0) || 0, 0)
+      return ok(queryPursuits(data.items, filters, DEMO_RULES, demo.stages.filter((s) => !s.archivedAt), limit, offset))
+    }
+    if (path === '/pursuits/feed') {
+      if (caps.accountsRead === 'none') return denied
+      // The demo has no logged activity of its own: a customer's feed is its pursuits' thread.
+      const account = q.get('account')
+      const items = visibleDeals
+        .filter((d) => d.account.id === account && !d.archivedAt)
+        .flatMap((d) => (demoThread(demo, visibleDeals, d.id) ?? []).map((e) => demoFeedItem(e, { id: d.id, name: d.name })))
+      return ok({ feed: items.sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 50) })
+    }
+    if ((m = /^\/pursuits\/([0-9a-f-]{36})\/feed$/.exec(path))) {
+      if (caps.accountsRead === 'none') return denied
+      const thread = demoThread(demo, visibleDeals, m[1]!)
+      return thread ? ok({ feed: thread.map((e) => demoFeedItem(e, null)) }) : missing
+    }
+    if ((m = /^\/pursuits\/([0-9a-f-]{36})(\/thread)?$/.exec(path))) {
+      if (caps.accountsRead === 'none') return denied
+      if (m[2]) {
+        const thread = demoThread(demo, visibleDeals, m[1]!)
+        return thread ? ok({ thread }) : missing
+      }
+      const detail = demoPursuitDetail(demo, buildDemoPursuits(demo, visibleDeals, TIME_ZONE), visibleDeals, m[1]!, caps.salesRead)
+      return detail ? ok(detail) : missing
     }
     if (path === '/stages') {
       if (caps.accountsRead === 'none') return denied

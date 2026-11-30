@@ -14,9 +14,9 @@ export function SaveStatusLine() {
   const failed = useSaveStore((s) => s.failed.length)
   const line = LINES[status]
   return (
-    <span role="status" aria-live="polite" className="flex items-center gap-1.5 truncate" data-save-status={status}>
-      <Dot color={line.color} className="size-1.5" />
-      {status === 'not-saved' && failed > 1 ? `${failed} changes not saved` : line.short}
+    <span role="status" aria-live="polite" className="flex items-center gap-1.5 truncate" data-save-status={status} title={line.short}>
+      <Dot color={line.color} className="size-2 lg:group-data-[collapsed=true]/side:size-2.5" />
+      <span className="truncate lg:group-data-[collapsed=true]/side:sr-only">{status === 'not-saved' && failed > 1 ? `${failed} changes not saved` : line.short}</span>
     </span>
   )
 }

@@ -15,7 +15,7 @@ export function Total({ totalMinor, deals, withAmount }: { totalMinor: number; d
   if (deals === 0) return <span className="text-muted">No deals</span>
   return (
     <span>
-      <span className="num font-semibold">{withAmount ? formatPeso(totalMinor) : 'No amounts yet'}</span>
+      <span className="num font-medium">{withAmount ? formatPeso(totalMinor) : 'No amounts yet'}</span>
       <span className="text-xs text-muted">
         {' '}
         across {withAmount === 1 ? '1 deal' : `${withAmount} deals`}

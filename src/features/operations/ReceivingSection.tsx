@@ -24,7 +24,7 @@ export function ReceivingSection({ po, onChanged, onStale }: { po: PurchaseOrder
   return (
     <section aria-label="Receiving" className="flex flex-col gap-3 rounded-xl border border-line p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <h3 className="flex items-center gap-2 text-sm font-medium">
           Receiving
           {po.receiving ? <ReceivingPill state={po.receiving} /> : null}
         </h3>

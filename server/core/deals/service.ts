@@ -6,6 +6,7 @@ import type { Actor } from '../../sessions.ts'
 import { assertOwnerAllowed, requireEditableAccount } from '../accounts/service.ts'
 import { audit } from '../audit/audit.ts'
 import { conflict, setClause } from '../versioned.ts'
+import { assertMoveAllowed } from './moves.ts'
 import type { StageKind } from './stages.ts'
 
 /**
@@ -20,6 +21,8 @@ export interface DealRecord {
   owner: { id: string; name: string; isActive: boolean }
   stage: { id: string; name: string; kind: StageKind }
   amountMinor: number | null
+  /** High, medium or low. Null is unclassified, which is not the same as low. */
+  winnability: 'high' | 'medium' | 'low' | null
   currency: 'PHP'
   expectedCloseOn: string | null
   closedAt: string | null
@@ -45,6 +48,7 @@ interface Row {
   stage_name: string
   stage_kind: StageKind
   amount_minor: string | null
+  winnability: 'high' | 'medium' | 'low' | null
   expected_close_on: string | null
   closed_at: Date | null
   lost_reason: string | null
@@ -69,6 +73,7 @@ const toRecord = (r: Row): DealRecord => ({
   owner: { id: r.owner_id, name: r.owner_name, isActive: r.owner_active },
   stage: { id: r.stage_id, name: r.stage_name, kind: r.stage_kind },
   amountMinor: minorFromDb(r.amount_minor),
+  winnability: r.winnability,
   currency: 'PHP',
   expectedCloseOn: r.expected_close_on,
   closedAt: iso(r.closed_at),
@@ -84,7 +89,7 @@ const toRecord = (r: Row): DealRecord => ({
 
 const select = (actor: Actor, p: Params) => `
   SELECT d.id, d.account_id, a.name AS account_name, d.name, d.owner_id, o.name AS owner_name, o.is_active AS owner_active,
-         d.stage_id, s.name AS stage_name, s.kind AS stage_kind, d.amount_minor::text AS amount_minor,
+         d.stage_id, s.name AS stage_name, s.kind AS stage_kind, d.amount_minor::text AS amount_minor, d.winnability,
          to_char(d.expected_close_on, 'YYYY-MM-DD') AS expected_close_on, d.closed_at, d.lost_reason, d.source_lead_id,
          d.is_sample, d.version, d.archived_at, d.created_at, d.updated_at,
          (${accountsEditable(actor, p)}) AS can_edit
@@ -182,6 +187,7 @@ export interface DealInput {
   amountMinor: number | null
   expectedCloseOn: string | null
   lostReason: string | null
+  winnability?: 'high' | 'medium' | 'low' | null
   sourceLeadId?: string | null
 }
 
@@ -191,10 +197,12 @@ export async function createDeal(t: Queryable, actor: Actor, input: DealInput, i
   const ownerId = input.ownerId ?? actor.userId
   await assertOwnerAllowed(t, actor, ownerId, actor.caps.accountsWrite)
   const kind = await stageKind(t, input.stageId)
+  // A new pursuit meets the same entry rules as a move into that stage.
+  await assertMoveAllowed(t, null, input.stageId)
   const { rows } = await t.query<{ id: string }>(
-    `INSERT INTO deals (account_id, name, owner_id, stage_id, amount_minor, expected_close_on, closed_at, lost_reason, source_lead_id, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, ${kind === 'open' ? 'NULL' : 'now()'}, $7, $8, $9) RETURNING id`,
-    [input.accountId, input.name, ownerId, input.stageId, input.amountMinor, input.expectedCloseOn, kind === 'lost' ? input.lostReason : null, input.sourceLeadId ?? null, actor.userId],
+    `INSERT INTO deals (account_id, name, owner_id, stage_id, amount_minor, expected_close_on, closed_at, lost_reason, source_lead_id, created_by, winnability)
+     VALUES ($1, $2, $3, $4, $5, $6, ${kind === 'open' ? 'NULL' : 'now()'}, $7, $8, $9, $10) RETURNING id`,
+    [input.accountId, input.name, ownerId, input.stageId, input.amountMinor, input.expectedCloseOn, kind === 'lost' ? input.lostReason : null, input.sourceLeadId ?? null, actor.userId, input.winnability ?? null],
   )
   const id = rows[0]!.id
   await audit(t, {
@@ -202,7 +210,7 @@ export async function createDeal(t: Queryable, actor: Actor, input: DealInput, i
     actorId: actor.userId,
     targetType: 'deal',
     targetId: id,
-    changes: { accountId: [null, input.accountId], stageId: [null, input.stageId], amountMinor: [null, input.amountMinor], ownerId: [null, ownerId] },
+    changes: { accountId: [null, input.accountId], stageId: [null, input.stageId], amountMinor: [null, input.amountMinor], ownerId: [null, ownerId], winnability: [null, input.winnability ?? null] },
     ip,
   })
   return getDeal(t, actor, id)
@@ -216,6 +224,7 @@ const COLUMNS = {
   amountMinor: 'amount_minor',
   expectedCloseOn: 'expected_close_on',
   lostReason: 'lost_reason',
+  winnability: 'winnability',
 }
 
 export async function updateDeal(t: Queryable, actor: Actor, id: string, version: number, patch: Partial<DealInput>, ip?: string) {
@@ -228,6 +237,7 @@ export async function updateDeal(t: Queryable, actor: Actor, id: string, version
   if (patch.ownerId && patch.ownerId !== before.owner.id) await assertOwnerAllowed(t, actor, patch.ownerId, actor.caps.accountsWrite)
   const kind = patch.stageId ? await stageKind(t, patch.stageId) : before.stage.kind
   const closing = patch.stageId !== undefined && patch.stageId !== before.stage.id
+  if (closing) await assertMoveAllowed(t, before, patch.stageId!)
   const extra = closing ? (kind === 'open' ? ', closed_at = NULL' : ', closed_at = now()') : ''
   const fields = { ...patch }
   delete fields.sourceLeadId
@@ -237,6 +247,9 @@ export async function updateDeal(t: Queryable, actor: Actor, id: string, version
     if (closing && before.lostReason !== null) fields.lostReason = null
   }
   const { sql, params } = setClause(fields, COLUMNS)
+  // The database logs a stage change in the pursuit thread itself, and needs to know who made it.
+  // The setting lasts for this transaction only.
+  await t.query(`SELECT set_config('app.actor_id', $1, true)`, [actor.userId])
   const { rows } = await t.query(`UPDATE deals SET ${sql}${extra} WHERE id = $1 AND version = $2 RETURNING id`, [id, version, ...params])
   if (!rows[0]) throw conflict(await getDeal(t, actor, id), 'deal')
   if (patch.accountId && patch.accountId !== before.account.id) {
@@ -251,6 +264,7 @@ export async function updateDeal(t: Queryable, actor: Actor, id: string, version
     amountMinor: before.amountMinor,
     expectedCloseOn: before.expectedCloseOn,
     lostReason: before.lostReason,
+    winnability: before.winnability,
   }
   for (const [k, v] of Object.entries(fields)) if (v !== undefined && (v ?? null) !== (old[k] ?? null)) changes[k] = [old[k] ?? null, v ?? null]
   const action = closing && Object.keys(changes).every((k) => k === 'stageId' || k === 'lostReason') ? (kind === 'won' ? 'deal.won' : kind === 'lost' ? 'deal.lost' : 'deal.moved') : 'deal.updated'

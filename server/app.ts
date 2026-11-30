@@ -10,6 +10,8 @@ import type { Config } from './config.ts'
 import { accountRoutes } from './core/accounts/routes.ts'
 import { activityRoutes } from './core/activities/routes.ts'
 import { dealRoutes, stageRoutes } from './core/deals/routes.ts'
+import { pursuitRoutes, regionRoutes } from './core/pursuits/routes.ts'
+import { territoryRoutes } from './core/territory/routes.ts'
 import { importRoutes } from './core/import/routes.ts'
 import { leadRoutes } from './core/leads/routes.ts'
 import { auditRoutes } from './core/audit/routes.ts'
@@ -89,6 +91,9 @@ export function createApp(db: Db, config: Config, { log = consoleLogger, limits 
   app.use('/api/leads', leadRoutes(db))
   app.use('/api/deals', dealRoutes(db, config))
   app.use('/api/stages', stageRoutes(db))
+  app.use('/api/pursuits', pursuitRoutes(db, config))
+  app.use('/api/regions', regionRoutes(db))
+  app.use('/api/territory', territoryRoutes(db, config))
   app.use('/api/activities', activityRoutes(db))
   app.use('/api/import', importRoutes(db))
   app.use('/api/search', searchRoutes(db))

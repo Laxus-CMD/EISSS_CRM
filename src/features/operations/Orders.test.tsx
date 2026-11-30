@@ -88,8 +88,8 @@ describe('Orders tab', () => {
     api([role])
     render(<App />)
     await screen.findByRole('navigation', { name: 'Main menu' })
-    if (visible) expect(await screen.findByRole('tab', { name: 'Orders' })).toBeInTheDocument()
-    else expect(screen.queryByRole('tab', { name: 'Orders' })).toBeNull()
+    if (visible) expect(await screen.findByRole('link', { name: 'Orders' })).toBeInTheDocument()
+    else expect(screen.queryByRole('link', { name: 'Orders' })).toBeNull()
   })
 
   it('lists orders with status and invoice pills, totals and filters', async () => {

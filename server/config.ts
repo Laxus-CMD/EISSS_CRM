@@ -13,6 +13,12 @@ const schema = z.object({
   /** postgres://… for a real server. Anything else is a PGlite folder (local only), or `memory://` for tests. */
   DATABASE_URL: z.string().optional(),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  /**
+   * Default true: the API applies pending migrations when it starts, as it always has. Set false (or
+   * start with --no-migrate) to run migrations as a separate step. The API then only checks that
+   * none are pending and refuses to start if any are, so its database role needs no schema rights.
+   */
+  MIGRATE_ON_START: bool,
   /** Comma-separated origins allowed to call the API with cookies. */
   APP_ORIGIN: z.string().default('http://localhost:5173'),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),

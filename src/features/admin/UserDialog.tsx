@@ -177,7 +177,7 @@ export function EditUserDialog({ user: initial, onClose, onChanged }: { user: Us
             void run('User details', () => adminApi.update(user.id, { version: base, name, email }))
           }}
         >
-          <h3 className="text-[15px] font-semibold">Details</h3>
+          <h3 className="text-[15px] font-medium">Details</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <Label label="Name">
               <Input value={name} onChange={(e) => setName(e.target.value)} aria-invalid={error?.fields.name ? true : undefined} />
@@ -202,7 +202,7 @@ export function EditUserDialog({ user: initial, onClose, onChanged }: { user: Us
             void run('Roles', () => adminApi.roles(user.id, base, roles))
           }}
         >
-          <h3 className="text-[15px] font-semibold">Roles</h3>
+          <h3 className="text-[15px] font-medium">Roles</h3>
           {self ? <p className="text-[13px] text-muted">You cannot change your own roles. Ask another admin.</p> : null}
           <RoleChecklist value={roles} onChange={setRoles} disabled={self} />
           <div className="flex justify-end">
@@ -213,7 +213,7 @@ export function EditUserDialog({ user: initial, onClose, onChanged }: { user: Us
         </form>
 
         <section className="flex flex-col gap-3">
-          <h3 className="text-[15px] font-semibold">Access</h3>
+          <h3 className="text-[15px] font-medium">Access</h3>
           {self ? (
             <p className="text-[13px] text-muted">You cannot turn off your own access or reset your own password here.</p>
           ) : (

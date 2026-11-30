@@ -16,6 +16,18 @@ describe('hash routes', () => {
     expect(parseRoute('#/accounts/<script>')).toEqual({ page: 'accounts' })
   })
 
+  it('carries filters after a question mark, and writes them back', () => {
+    expect(parseRoute('#/pursuits?terr=TL1&view=table')).toEqual({ page: 'pursuits', query: 'terr=TL1&view=table' })
+    expect(parseRoute(`#/pursuits/${ID}?terr=TL2`)).toEqual({ page: 'pursuits', id: ID, query: 'terr=TL2' })
+    expect(routeHref({ page: 'pursuits', query: 'terr=TL1' })).toBe('#/pursuits?terr=TL1')
+    expect(routeHref({ page: 'pursuits' })).toBe('#/pursuits')
+    expect(parseRoute('#/pursuits?')).toEqual({ page: 'pursuits' })
+  })
+
+  it('does not let a query reach the page, the record or the tab', () => {
+    expect(parseRoute('#/overview?x=/admin')).toEqual({ page: 'overview', query: 'x=/admin' })
+  })
+
   it('writes what it reads', () => {
     const r = { page: 'accounts' as const, id: ID }
     expect(parseRoute(routeHref(r))).toEqual(r)

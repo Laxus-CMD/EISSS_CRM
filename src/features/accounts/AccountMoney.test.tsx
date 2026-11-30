@@ -31,6 +31,7 @@ const base = (roles: Parameters<typeof meFor>[0], extra: Record<string, () => { 
     'GET /contacts': () => ({ json: { contacts: [], total: 0 } }),
     'GET /deals': () => ({ json: { deals: [], total: 0 } }),
     'GET /activities': () => ({ json: { activities: [], total: 0 } }),
+    'GET /pursuits/feed': () => ({ json: { feed: [] } }),
     'GET /stages': () => ({ json: { stages: [] } }),
     ...extra,
   })

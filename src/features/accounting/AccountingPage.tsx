@@ -6,9 +6,9 @@ import { Label, Select } from '@/components/ui/Field'
 import { Money } from '@/components/ui/Money'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
-import { SegmentedTabs } from '@/components/ui/Tabs'
+import { SectionNav } from '@/components/ui/Tabs'
 import { ApiError, get, post } from '@/lib/api'
-import { navigate, type Route } from '@/lib/route'
+import { navigate, routeHref, type Route } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useAuthStore } from '@/store/useAuthStore'
 import { ChartConfig, MappingConfig, TaxRateConfig } from './Config'
@@ -66,11 +66,9 @@ export default function AccountingPage({ route }: { route: Route }) {
       {entity ? (
         <>
           <div className="mb-5">
-            <SegmentedTabs
+            <SectionNav
               label="Accounting sections"
-              value={tab}
-              onChange={(t) => navigate({ page: 'accounting', id: entity.id, ...(t === 'periods' ? {} : { tab: t }) })}
-              options={TABS}
+              items={TABS.map(({ value, label }) => ({ key: value, label, current: value === tab, href: routeHref({ page: 'accounting', id: entity.id, ...(value === 'periods' ? {} : { tab: value }) }) }))}
             />
           </div>
           <Ledger key={entity.id} entity={entity} tab={tab} />

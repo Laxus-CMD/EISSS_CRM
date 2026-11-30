@@ -36,7 +36,8 @@ describe('theme palettes', () => {
   it.each(IDS)('%s is readable', (id) => {
     const p = palette(id)
     for (const bg of ['bg-page', 'bg-surface', 'bg-subtle']) {
-      for (const text of ['text-primary', 'text-secondary', 'accent-text']) {
+      // text-muted carries captions, axis labels and notes at 11 to 13px, so it needs AA too.
+      for (const text of ['text-primary', 'text-secondary', 'text-muted', 'accent-text']) {
         expect(contrast(p[text]!, p[bg]!), `${text} on ${bg}`).toBeGreaterThanOrEqual(4.5)
       }
     }

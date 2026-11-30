@@ -16,6 +16,7 @@ import { accountsApi, contactsApi, kindLabel, type Account, type Contact } from 
 import { ContactDialog } from './ContactDialog'
 import { AccountDeals } from '@/features/crm/AccountDeals'
 import { ActivityPanel } from '@/features/crm/ActivityPanel'
+import { CustomerFeed } from '@/features/pursuits/CustomerFeed'
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -219,7 +220,9 @@ export default function AccountPage({ id }: { id: string }) {
         <ActivityPanel parent={{ accountId: a.id }} canAdd={a.canEdit && !a.archivedAt} />
       </div>
 
-      <h2 className="mt-8 mb-3 text-[15px] font-semibold">Orders and money</h2>
+      <CustomerFeed key={a.id} accountId={a.id} />
+
+      <h2 className="mt-8 mb-3 text-[15px] font-medium">Orders and money</h2>
       <div className="grid gap-3">
         <AccountMoney key={a.id} accountId={a.id} />
         <NotBuiltState title="Sales orders" phase={4} />

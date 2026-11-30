@@ -1,5 +1,5 @@
 import type { Role } from '@shared/access'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/app/App'
@@ -89,12 +89,31 @@ describe('menu and tabs by capability', () => {
     expect(Boolean(screen.queryByText('Ops'))).toBe(visible)
   })
 
+  it('moves between sections with links that have their own address, and marks the current one', async () => {
+    api(['operations'])
+    render(<App />)
+    const nav = await screen.findByRole('navigation', { name: 'Operations sections' })
+    const items = within(nav).getByRole('link', { name: 'Items' })
+    expect(items).toHaveAttribute('href', '#/operations')
+    expect(items).toHaveAttribute('aria-current', 'page')
+    const stock = within(nav).getByRole('link', { name: 'Stock' })
+    expect(stock).toHaveAttribute('href', '#/operations/stock')
+    expect(stock).not.toHaveAttribute('aria-current')
+    // Sections are pages, not tabs of one panel.
+    expect(within(nav).queryAllByRole('tab')).toHaveLength(0)
+    await userEvent.click(stock)
+    await waitFor(() => expect(window.location.hash).toBe('#/operations/stock'))
+    const after = await screen.findByRole('navigation', { name: 'Operations sections' })
+    expect(within(after).getByRole('link', { name: 'Stock' })).toHaveAttribute('aria-current', 'page')
+    expect(within(after).getByRole('link', { name: 'Items' })).not.toHaveAttribute('aria-current')
+  })
+
   it('shows Items and Quotes but not Suppliers to a sales rep', async () => {
     api(['sales_rep'])
     render(<App />)
-    await screen.findByRole('tab', { name: 'Items' })
-    expect(screen.getByRole('tab', { name: 'Quotes' })).toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Suppliers' })).toBeNull()
+    await screen.findByRole('link', { name: 'Items' })
+    expect(screen.getByRole('link', { name: 'Quotes' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Suppliers' })).toBeNull()
     expect(await screen.findByText('FIX-001')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add item' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit item FIX-001' })).toBeNull()
@@ -103,8 +122,8 @@ describe('menu and tabs by capability', () => {
   it('shows Items and Suppliers to operations, and Suppliers read-only to finance', async () => {
     api(['operations'])
     const first = render(<App />)
-    expect(await screen.findByRole('tab', { name: 'Suppliers' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Items' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Suppliers' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Items' })).toBeInTheDocument()
     first.unmount()
     useAuthStore.setState({ phase: 'checking', me: null, notice: null })
     window.location.hash = '#/operations/suppliers'

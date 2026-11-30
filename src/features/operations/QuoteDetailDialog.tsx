@@ -199,7 +199,7 @@ export function QuoteDetailDialog({ id, onClose, onChanged }: { id: string; onCl
                   <th scope="row" colSpan={4} className="r">
                     Total, no tax
                   </th>
-                  <td className="r num font-semibold">{formatMinorText(quote.totalMinor)}</td>
+                  <td className="r num font-medium">{formatMinorText(quote.totalMinor)}</td>
                 </tr>
               </tfoot>
             </table>

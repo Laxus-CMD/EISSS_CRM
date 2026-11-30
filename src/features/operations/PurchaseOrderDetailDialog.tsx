@@ -238,7 +238,7 @@ export function PurchaseOrderDetailDialog({ id, onClose, onChanged }: { id: stri
                   <th scope="row" colSpan={po.status === 'approved' ? 6 : 4} className="r">
                     Total, no tax
                   </th>
-                  <td className="r num font-semibold">{formatMinorText(po.totalMinor)}</td>
+                  <td className="r num font-medium">{formatMinorText(po.totalMinor)}</td>
                 </tr>
               </tfoot>
             </table>

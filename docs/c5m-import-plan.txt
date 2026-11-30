@@ -1,0 +1,128 @@
+C5M 2026-27 WORKBOOK: PLAN TO APPLY ITS HEADINGS (NOT YET IMPLEMENTED)
+Written 2026-11-30. For future reference. Status: planned, nothing built.
+
+PURPOSE
+Make the Sales Pursuits table and a new pursuit import use the headings and codes of the
+company's own tracking workbook ("C5M 2026-27"), instead of the invented names used so far.
+Only HEADINGS and DECISIONS are recorded here. No row of data from the workbook, and no
+password, is in this file or anywhere in the repository.
+
+RULES THAT STAY IN FORCE
+- This repository is PUBLIC, and the GitHub Pages demo is built from it. Never commit rows,
+  customer names, amounts or any real figure from the workbook. The demo stays synthetic.
+- Real data goes into the database through an importer (preview first, rollback on error),
+  never into source files, tests or fixtures. Keep the workbook outside the repo.
+- Heading text itself is approved for the public code (owner's answer, 2026-11-30).
+- The workbook is password-protected. Do not store the password in the repo, in notes or in
+  scripts. Ask for it again when needed.
+
+THE WORKBOOK (headings only)
+Sheets:
+  2025_26 SALES PURSUIT   the pursuit tracker. Group headings on row 1, real headings on
+                          row 2, data from row 3. Used range A1:FC (columns after BG are blank).
+  2025_26 PO              same layout, shifted one column right (two extra leading columns).
+  FOREX                   monthly exchange rates by year and month, with a source note.
+  FLOW CHART              one picture. Not readable as text. Ask the owner what it shows.
+
+Headings on 2025_26 SALES PURSUIT (row 2 unless noted; column letters as in the sheet):
+  A  (no heading)  looks like a quarter label
+  B  YEAR          C MONTH        D PO          E PHP         F USD         G TOTAL
+  H  END-USER      I CUSTOMER     J PRODUCT1
+  K  CODE1         L CODE2        M CODE3       N COMPANY     O (no heading)
+  P  CODE2 (second column with this name)        Q CODE2_RFQ
+  R  DESCRIPTION   S QT NUMBER    T QT, PHP     U PO DATE     V PO NUMBER   W WO NUMBER
+  X  START MONTH   Y FINISH MONTH
+  Cost breakdown, amounts (row 1): Z MAT, AA CAPEX, AB SHIPPING, AC EISSS, AD EFTS,
+     AE OTHER FIRM/THIRD PARTY, AF PF, AG IND/T&L, AH REPRESENTATION, AI SI, AJ VAT
+  AK G. PROFIT     AL TOTAL AMOUNT     AM % PROFIT
+  Cost breakdown, second set (row 1): AO MAT ... AX SI, AZ VAT (same headings again)
+  BA GPROFIT PHP   BB %
+  Contacts: BD PROCUREMENT NAME, BE TITLE; BF END-USER NAME, BG TITLE
+
+Code columns, as they appear (categories only):
+  CODE1  looks like the quota category (values seen: TRADING, SERVICES)
+  CODE2  short codes (values seen: SL, NL). MEANING NOT CONFIRMED.
+  CODE3  looks like the territory (values seen: TL1, TL2)
+  CODE2_RFQ  values seen: RECURRING, INTERNAL, PO. MEANING NOT CONFIRMED.
+
+DECISIONS MADE BY THE OWNER (2026-11-30)
+1. Apply the headings to: the Sales Pursuits TABLE and a new IMPORT MAPPING.
+2. Table columns to include (four groups):
+     Customer and description: CUSTOMER, COMPANY, END-USER, DESCRIPTION
+     Product and codes:        PRODUCT1, CODE1, CODE2, CODE3, CODE2_RFQ
+     Quote and PO:             QT NUMBER, QT PHP, PO DATE, PO NUMBER, WO NUMBER
+     Schedule and amount:      YEAR, MONTH, START MONTH, FINISH MONTH, PHP / TOTAL
+   That is about 19 headings. The table reads best at 8 to 10 columns, so a default set and
+   a "More columns" choice are expected, with the rest in the pursuit's details.
+3. COST and PROFIT headings (MAT, CAPEX, SHIPPING, EISSS, EFTS, OTHER FIRM/THIRD PARTY, PF,
+   IND/T&L, REPRESENTATION, SI, VAT, G. PROFIT, % PROFIT, GPROFIT PHP): LEAVE OUT. Not shown,
+   not imported. The app deliberately holds no cost (decisions.md).
+4. TERRITORY: set the pursuit's territory from CODE3. This is a change of rule. Today a
+   pursuit's territory comes from its customer's REGION (accounts.region_id). It needs a
+   territory on the pursuit itself, a migration, and a decision on what wins when the two
+   disagree (see open questions).
+5. IMPORT SCOPE: the Sales Pursuit sheet only, as a NEW pursuit importer with a preview that
+   always rolls back and an all-or-nothing real run (same pattern as the accounts import).
+   The PO sheet is NOT imported. The existing accounts import stays as it is.
+6. NOT SELECTED, so out of scope for now: the contact headings (PROCUREMENT NAME and TITLE,
+   END-USER NAME and TITLE), and the FOREX sheet.
+
+PROPOSED MAPPING (to be confirmed before building)
+  CUSTOMER / COMPANY  -> the customer account (created if missing). Which of the two is the
+                         customer's name and which is a code is NOT CONFIRMED.
+  END-USER            -> a field on the pursuit (no such field today).
+  DESCRIPTION         -> pursuit name.
+  CODE1               -> quota category of the pursuit line (Trading, Services, and
+                         Product / Project). Value spelling must be mapped.
+  CODE3               -> the pursuit's territory (TL1, TL2, TL3).
+  PRODUCT1, CODE2, CODE2_RFQ -> need fields or a classification. Meaning not confirmed.
+  QT NUMBER, QT PHP   -> quote reference and amount. No quote is created by the importer.
+  PO NUMBER, PO DATE  -> customer PO on the pursuit's order. NOTE: a customer PO lives on a
+                         sales order today, so a pursuit with a PO but no order needs a rule.
+  WO NUMBER           -> no field today.
+  START MONTH, FINISH MONTH -> expected start and finish. No field today (the app has an
+                         expected close date only).
+  YEAR, MONTH         -> the date the pursuit is created, or its period. NOT CONFIRMED.
+  PHP, TOTAL          -> pursuit amount in centavos. The app is PHP only.
+  USD                 -> NOT CONFIRMED (see open questions).
+
+OPEN QUESTIONS TO ASK THE OWNER BEFORE BUILDING
+ a. What do CODE2 (values SL, NL), the second "CODE2" column, and CODE2_RFQ (RECURRING,
+    INTERNAL, PO) mean? Are they stages, types, or sources?
+ b. What are the unlabelled columns A (quarter?) and O, and what is the D column "PO"?
+ c. CUSTOMER versus COMPANY versus END-USER: which is the account, and what are the codes
+    like "ME1003" that appear under CUSTOMER?
+ d. USD: convert with the FOREX sheet rates (which month?) or import PHP only? The app has
+    no foreign currency.
+ e. Territory: when CODE3 and the customer's region disagree, which wins? Should the
+    customer's region still be set, and from what?
+ f. YEAR and MONTH: are they the creation date, the expected close, or the reporting month?
+ g. Rows with a PO NUMBER but no order: create the order, or only record the PO on the
+    pursuit? (The PO sheet is out of scope, so a rule is needed for the rows on the
+    pursuit sheet that already carry a PO.)
+ h. Duplicates: what makes a row the same pursuit on a second import (QT NUMBER? a key)?
+ i. What does the FLOW CHART picture show? It may define the stages from SP to PO.
+ j. Value spellings to map (for example TRADING versus the app's Trading) and the stage a
+    new pursuit starts in.
+
+WORK PLAN, IN ORDER
+ 1. Answer the open questions above (owner). Update this file with the answers.
+ 2. Data model: a territory on the pursuit and any new pursuit fields the owner approves
+    (END-USER, WO number, start and finish month, classification codes). One migration.
+    Update the territory reports so the dashboards read the pursuit's territory, and keep
+    the regions card consistent.
+ 3. Sales Pursuits table: the agreed default columns, a More columns choice, new filters for
+    the codes, and the heading names as labels. Update the demo with SYNTHETIC values only.
+ 4. Importer: a pursuit CSV or workbook importer. The column names are the heading names,
+    matched case and space insensitive, with a clear error for an unknown heading. It
+    gives a preview that rolls back, row errors with the line number, and an audit entry.
+    Use the same rules as the accounts import: all or nothing, rows only the admin and
+    sales manager scopes may import.
+ 5. Tests with invented rows only. A test must fail if a row looks like real data.
+ 6. Load the real data into the DEVELOPMENT database first (a Neon dev branch), check the
+    territory dashboards against the workbook's own totals, then production.
+ 7. Record the decisions in docs/decisions.md and update the changelog.
+
+HOW THE WORKBOOK WAS READ
+Opened read-only in Excel with the owner's password, only to list sheet names and headings.
+Excel was closed afterwards. No copy of the workbook or its data was kept.

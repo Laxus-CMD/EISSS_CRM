@@ -27,7 +27,7 @@ export function Dialog({ title, onClose, children, variant = 'modal', wide = fal
       onKeyDown={onKeyDown}
     >
       <div
-        className="absolute inset-0 animate-[fade-in_180ms_ease-out] bg-black/25 backdrop-blur-[6px] dark:bg-black/55"
+        className="absolute inset-0 animate-[fade-in_var(--dur-menu)_var(--ease-out)] bg-black/30 dark:bg-black/60"
         onMouseDown={closeOnPress(onClose)}
         aria-hidden="true"
       />
@@ -38,18 +38,18 @@ export function Dialog({ title, onClose, children, variant = 'modal', wide = fal
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative max-h-full overflow-y-auto border border-line bg-surface p-6 shadow-pop outline-none dark:border-line-strong',
+          'relative max-h-full overflow-y-auto border border-line bg-raised p-6 shadow-pop outline-none dark:border-line-strong',
           drawer
-            ? 'h-full w-full max-w-[420px] animate-[slide-in_260ms_var(--ease-apple)] rounded-l-3xl max-sm:rounded-none'
-            : 'w-full animate-[pop-in_220ms_var(--ease-apple)] rounded-xl',
+            ? 'h-full w-full max-w-[420px] animate-[slide-in_var(--dur-panel)_var(--ease-out)] rounded-l-2xl max-sm:rounded-none'
+            : 'w-full animate-[pop-in_var(--dur-panel)_var(--ease-out)] rounded-[14px]',
           !drawer && (wide ? 'max-w-[640px]' : 'max-w-[480px]'),
         )}
       >
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 id={titleId} className="text-[17px] font-semibold tracking-[-0.015em]">
+          <h2 id={titleId} className="text-[16px] font-medium tracking-[-0.015em]">
             {title}
           </h2>
-          <IconButton label="Close" onClick={onClose} className="bg-fill">
+          <IconButton label="Close" onClick={onClose} className="bg-interactive">
             <X className="size-[18px]" aria-hidden="true" />
           </IconButton>
         </div>

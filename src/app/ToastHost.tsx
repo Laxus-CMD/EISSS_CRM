@@ -27,7 +27,7 @@ export function ToastHost() {
             toast.undo?.()
             hide()
           }}
-          className="cursor-pointer rounded-full px-3 py-1 font-semibold text-accent hover:bg-fill"
+          className="cursor-pointer rounded-full px-3 py-1 font-medium text-accent hover:bg-fill"
         >
           Undo
         </button>
