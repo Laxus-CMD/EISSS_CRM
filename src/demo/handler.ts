@@ -8,7 +8,7 @@ import type { Item } from '@/features/operations/api'
 import { filtersFromQuery } from '@/features/pursuits/filters'
 import { buildDemoPursuits, DEMO_RULES, demoPursuitDetail, demoRegions, demoThread } from './pursuits'
 import { queryPursuits } from './pursuitQuery'
-import { DEMO_TERRITORY_SNAPSHOTS } from './territory'
+import { DEMO_TERRITORY_SNAPSHOTS, demoTerritoryOverview } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
 
 export interface Answer { status: number; json: unknown }
@@ -127,6 +127,11 @@ export function createHandler(demo: Demo = buildDemo()) {
     if (path === '/territory/snapshot') {
       if (!canSeeTerritory(caps)) return denied
       return ok(DEMO_TERRITORY_SNAPSHOTS)
+    }
+    if (path === '/territory/overview') {
+      if (caps.accountsRead === 'none') return denied
+      const period = ['Q1', 'Q2', 'Q3', 'Q4', 'FY'].includes(q.get('period') ?? '') ? q.get('period')! : 'FY'
+      return ok(demoTerritoryOverview(Number(q.get('year')) || new Date().getFullYear(), period, canSeeTerritory(caps)))
     }
     if (path === '/regions') {
       if (caps.accountsRead === 'none') return denied

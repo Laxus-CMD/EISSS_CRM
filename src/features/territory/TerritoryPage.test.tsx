@@ -149,7 +149,7 @@ describe('Territory Intelligence', () => {
   it('shows an error, not an empty page, when the figures fail to load', async () => {
     fakeApi({ 'GET /auth/me': () => ({ json: meFor(['director']) }), 'GET /overview': () => overview, 'GET /territory/snapshot': () => ({ status: 500, json: { error: 'Server error.' } }) })
     render(<App />)
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0)
   })
 
   it('says a territory has no figures, rather than showing zero, when the snapshot has no row for it', async () => {

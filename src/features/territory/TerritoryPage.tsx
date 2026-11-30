@@ -1,5 +1,5 @@
 import { RotateCcw } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Donut } from '@/components/charts/Donut'
 import { GroupedBars, type BarGroup } from '@/components/charts/GroupedBars'
 import { DONUT_STEPS } from '@/components/charts/scale'
@@ -9,6 +9,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { Pill } from '@/components/ui/Chip'
 import { Button } from '@/components/ui/Button'
+import { LivePanel } from '@/features/territory/LivePanel'
+import { currentPeriod, overviewApi, PERIODS, type Period } from '@/features/territory/live'
 import { TerritoryMap } from '@/features/territory/TerritoryMap'
 import { TerritoryPanel } from '@/features/territory/TerritoryPanel'
 import {
@@ -173,6 +175,11 @@ export default function TerritoryPage({ route }: { route: Route }) {
   const loaded = data.state === 'ready' ? data.data : null
   const snapshot = loaded?.snapshots.find((s) => s.id === periodId) ?? loaded?.snapshots[0] ?? null
 
+  const [start] = useState(() => currentPeriod(new Date().toISOString().slice(0, 10)))
+  const [year, setYear] = useState(start.year)
+  const [period, setPeriod2] = useState<Period>(start.period)
+  const live = useLoad(() => overviewApi.get(year, period), `territory-live-${year}-${period}`)
+
   const select = (s: Selection) => navigate({ page: 'territory', tab: slugOf(s) })
   const view = useMemo(() => (snapshot ? deriveView(snapshot, selection, metric) : null), [snapshot, selection, metric])
   const scale = useMemo(() => makeScale(metric, view ? Object.values(view.values) : []), [metric, view])
@@ -195,6 +202,26 @@ export default function TerritoryPage({ route }: { route: Route }) {
           Reporting period
           <Select value={snapshot?.id ?? ''} onChange={(e) => setPeriod(e.target.value)} disabled={!loaded || loaded.snapshots.length === 0} className="h-8 w-[13rem] text-[13px]">
             {loaded?.snapshots.length ? loaded.snapshots.map((s) => <option key={s.id} value={s.id}>{s.periodLabel}</option>) : <option value="">No snapshot</option>}
+          </Select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Live sales year
+          <Select value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-8 w-[6rem] text-[13px]">
+            {[start.year - 2, start.year - 1, start.year, start.year + 1].map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Live sales quarter
+          <Select value={period} onChange={(e) => setPeriod2(e.target.value as Period)} className="h-8 w-[7.5rem] text-[13px]">
+            {PERIODS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
           </Select>
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">
@@ -269,6 +296,8 @@ export default function TerritoryPage({ route }: { route: Route }) {
             </section>
           )}
         </div>
+        {live.state === 'ready' ? <LivePanel overview={live.data} selection={selection} /> : null}
+        {live.state === 'error' ? <ErrorState message={live.error} onRetry={live.reload} /> : null}
         {view ? <Comparison view={view} selection={selection} onSelect={select} /> : null}
         {data.state !== 'loading' ? <Coverage snapshots={loaded?.snapshots ?? []} /> : null}
       </div>
