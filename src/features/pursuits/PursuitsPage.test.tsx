@@ -1,0 +1,327 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '@/app/App'
+import type { PursuitDetail, PursuitList, PursuitRow, StageTotal } from '@/features/pursuits/api'
+import { useAuthStore } from '@/store/useAuthStore'
+import { useSaveStore } from '@/store/useSaveStore'
+import { fakeApi, meFor } from '@/test/fakeApi'
+
+// Invented names and amounts only.
+const ID1 = '10000000-0000-4000-8000-000000000001'
+const ID2 = '10000000-0000-4000-8000-000000000002'
+const ST_LEAD = '20000000-0000-4000-8000-000000000001'
+const ST_RFQ = '20000000-0000-4000-8000-000000000002'
+const REGION = '0000001a-0000-4000-8000-000000000002'
+
+const row = (over: Partial<PursuitRow> & { id: string; name: string }): PursuitRow => ({
+  version: 1,
+  account: { id: 'a1', name: 'Alder Works' },
+  owner: { id: 'u1', name: 'Rep One', isActive: true },
+  stage: { id: ST_LEAD, name: 'Sales Lead', kind: 'open', position: 1 },
+  amountMinor: 500_000,
+  winnability: 'high',
+  expectedCloseOn: '2026-12-01',
+  createdOn: '2026-11-01',
+  customerPoOn: null,
+  dateOn: '2026-11-01',
+  region: { id: REGION, code: 'VII', name: 'Central Visayas' },
+  territory: { id: 'TL2', name: 'Visayas', provisional: true },
+  disciplines: ['automation'],
+  profitability: ['unclassified'],
+  customerTier: 'unclassified',
+  lineCount: 1,
+  nextFollowUpOn: '2026-12-05',
+  canEdit: true,
+  ...over,
+})
+const STAGES: StageTotal[] = [
+  { stageId: ST_LEAD, name: 'Sales Lead', kind: 'open', position: 1, pursuits: 2, totalMinor: 500_000, withAmount: 1 },
+  { stageId: ST_RFQ, name: 'RFQ', kind: 'open', position: 2, pursuits: 0, totalMinor: 0, withAmount: 0 },
+]
+const LIST: PursuitList = {
+  pursuits: [row({ id: ID1, name: 'Alpha' }), row({ id: ID2, name: 'Beta', amountMinor: null, winnability: 'unclassified', nextFollowUpOn: null })],
+  total: 2,
+  dateBasis: 'created',
+  stages: STAGES,
+}
+const DETAIL: PursuitDetail = {
+  deal: { id: ID1, name: 'Alpha', account: { id: 'a1', name: 'Alder Works' }, owner: { id: 'u1', name: 'Rep One', isActive: true }, stage: { id: ST_LEAD, name: 'Sales Lead', kind: 'open' }, amountMinor: 500_000, winnability: 'high', expectedCloseOn: '2026-12-01', version: 3, archivedAt: null, canEdit: true, isSample: false, createdAt: '2026-11-01T00:00:00Z' },
+  region: { id: REGION, code: 'VII', name: 'Central Visayas' },
+  territory: { id: 'TL2', name: 'Visayas', provisional: true },
+  customerTier: 'unclassified',
+  lines: [{ id: 'l1', lineNo: 1, itemId: null, description: 'Controls', discipline: 'automation', estimateMinor: 500_000, expectedMarginBp: null, profitability: 'unclassified' }],
+  followUps: [],
+  quotes: [],
+  orders: [],
+  thread: [
+    { id: 't1', kind: 'stage_change', body: null, actor: { id: 'u1', name: 'Rep One' }, fromStage: { id: ST_LEAD, name: 'Sales Lead' }, toStage: { id: ST_RFQ, name: 'RFQ' }, createdAt: '2026-11-02T01:00:00Z' },
+    { id: 't2', kind: 'post', body: 'Sent the budgetary quote.', actor: { id: 'u1', name: 'Rep One' }, fromStage: null, toStage: null, createdAt: '2026-11-03T01:00:00Z' },
+  ],
+}
+const REGIONS = { territories: [{ id: 'TL2', name: 'Visayas', provisional: true, regions: [{ id: REGION, code: 'VII', name: 'Central Visayas', provisional: true }] }] }
+const overview = { json: { generatedAt: '2026-11-28T01:00:00.000Z', counts: {}, actions: [] } }
+
+beforeEach(() => {
+  window.location.hash = '#/pursuits'
+  useAuthStore.setState({ phase: 'checking', me: null, notice: null })
+  useSaveStore.getState().reset()
+})
+afterEach(() => vi.unstubAllGlobals())
+
+type Reply = { json?: unknown; status?: number }
+const api = (roles: Parameters<typeof meFor>[0] = ['sales_rep'], extra: Record<string, (body: unknown, url: URL) => Reply | Promise<Reply>> = {}) =>
+  fakeApi({
+    'GET /auth/me': () => ({ json: meFor(roles) }),
+    'GET /overview': () => overview,
+    'GET /pursuits': () => ({ json: LIST }),
+    'GET /pursuits/:id': () => ({ json: DETAIL }),
+    'GET /regions': () => ({ json: REGIONS }),
+    'GET /accounts': () => ({ json: { accounts: [{ id: 'a1', name: 'Alder Works' }], total: 1 } }),
+    'GET /stages': () => ({ json: { stages: [] } }),
+    ...extra,
+  })
+
+describe('Sales Pursuits', () => {
+  it('shows each stage with its count and estimated value, and says when an estimate is missing', async () => {
+    api()
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(within(lead).getByRole('heading', { name: /Sales Lead/ })).toBeInTheDocument()
+    expect(lead).toHaveTextContent('₱5,000.00')
+    expect(lead).toHaveTextContent('1 with no estimate, not summed')
+    expect(within(lead).getByText('No estimate')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'RFQ stage' })).getByText('No estimates')).toBeInTheDocument()
+  })
+
+  it('shows the same pursuits as a searchable table, grouped by territory, region and customer', async () => {
+    api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    const table = await screen.findByRole('table')
+    expect(within(table).getByRole('button', { name: 'Alpha' })).toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: 'Beta' })).toBeInTheDocument()
+    expect(within(table).getByText(/TL2 Visayas/)).toBeInTheDocument()
+    expect(within(table).getByText(/Region VII · Central Visayas/)).toBeInTheDocument()
+    expect(within(table).getAllByText('Alder Works').length).toBeGreaterThanOrEqual(2)
+    await waitFor(() => expect(window.location.hash).toContain('view=table'))
+  })
+
+  it('opens from a territory link with its filter already applied, and asks the server for exactly that', async () => {
+    const asked: URLSearchParams[] = []
+    api(['sales_rep'], { 'GET /pursuits': (_b, url) => (asked.push(url.searchParams), { json: LIST }) })
+    window.location.hash = '#/pursuits?territory=TL2&year=2026&month=11&basis=expected_close'
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const last = asked[asked.length - 1]!
+    expect(last.get('territory')).toBe('TL2')
+    expect(last.get('year')).toBe('2026')
+    expect(last.get('month')).toBe('11')
+    expect(last.get('basis')).toBe('expected_close')
+    expect(last.get('region')).toBeNull()
+    const filters = screen.getByRole('region', { name: 'Filters' })
+    expect(within(filters).getByRole('button', { name: /Territory\s*TL2/ })).toBeInTheDocument()
+    expect(within(filters).getByLabelText('Year')).toHaveValue('2026')
+    expect(within(filters).getByLabelText('Date basis')).toHaveValue('expected_close')
+    expect(screen.getByTestId('date-basis-note')).toHaveTextContent('Showing pursuits whose expected close is in November 2026.')
+  })
+
+  it('states which date is shown, and changes it with the basis', async () => {
+    api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(screen.getByTestId('date-basis-note')).toHaveTextContent('Dates shown are the created.')
+    await userEvent.selectOptions(screen.getByLabelText('Date basis'), 'customer_po')
+    expect(screen.getByTestId('date-basis-note')).toHaveTextContent('customer po date')
+  })
+
+  it('keeps the filters when switching between board and table', async () => {
+    api()
+    window.location.hash = '#/pursuits?winnability=high'
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    await waitFor(() => expect(window.location.hash).toContain('view=table'))
+    expect(window.location.hash).toContain('winnability=high')
+    await userEvent.click(screen.getByRole('tab', { name: 'Board' }))
+    await waitFor(() => expect(window.location.hash).not.toContain('view=table'))
+    expect(window.location.hash).toContain('winnability=high')
+  })
+
+  it('lets a month be chosen only once a year is', async () => {
+    api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const month = screen.getByLabelText('Month')
+    expect(month).toBeDisabled()
+    await userEvent.selectOptions(screen.getByLabelText('Year'), '2026')
+    expect(month).toBeEnabled()
+  })
+
+  it('opens a pursuit with its details, line items, and a thread that shows the stage change and the posts', async () => {
+    api()
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(window.location.hash).toContain(ID1)
+    expect(within(dialog).getByRole('link', { name: 'Alder Works' })).toBeInTheDocument()
+    expect(within(dialog).getByText(/TL2 Visayas/)).toBeInTheDocument()
+    const thread = await within(dialog).findByRole('list', { name: 'Activity thread' })
+    expect(thread).toHaveTextContent('Rep One moved this from Sales Lead to RFQ')
+    expect(thread).toHaveTextContent('Sent the budgetary quote.')
+    expect(within(dialog).getByLabelText('Line 1 description')).toHaveValue('Controls')
+  })
+
+  it('posts an update to the thread', async () => {
+    const { calls } = api(['sales_rep'], { 'POST /pursuits/:id/thread': () => ({ status: 201, json: { entry: DETAIL.thread[1] } }) })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(await within(dialog).findByLabelText('Update'), 'Site visit booked')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Post update' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === `/pursuits/${ID1}/thread`)?.body).toEqual({ body: 'Site visit booked' }))
+  })
+
+  it('moves a pursuit to another stage through the deal, so the database logs it', async () => {
+    const { calls } = api(['sales_rep'], { 'PATCH /deals/:id': () => ({ json: { deal: { version: 2 } } }) })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.selectOptions(within(lead).getByLabelText('Move Alpha to stage'), ST_RFQ)
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.path).toBe(`/deals/${ID1}`))
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, stageId: ST_RFQ })
+  })
+
+  it('offers no move, post or edit to someone who may only read the pursuit', async () => {
+    api(['leadership'], { 'GET /pursuits': () => ({ json: { ...LIST, pursuits: LIST.pursuits.map((p) => ({ ...p, canEdit: false })) } }), 'GET /pursuits/:id': () => ({ json: { ...DETAIL, deal: { ...DETAIL.deal, canEdit: false } } }) })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(within(lead).queryByLabelText('Move Alpha to stage')).not.toBeInTheDocument()
+    await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByRole('list', { name: 'Activity thread' })
+    expect(within(dialog).queryByRole('button', { name: 'Post update' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Stage')).not.toBeInTheDocument()
+    expect(within(dialog).getByText(/Only people who edit this customer can post/)).toBeInTheDocument()
+  })
+
+  it('says nothing matches, with a way out, and shows an error instead of an empty board when loading fails', async () => {
+    api(['sales_rep'], { 'GET /pursuits': () => ({ json: { pursuits: [], total: 0, dateBasis: 'created', stages: STAGES } }) })
+    window.location.hash = '#/pursuits?winnability=low'
+    const { unmount } = render(<App />)
+    expect(await screen.findByText('No pursuits match')).toBeInTheDocument()
+    expect(screen.getByText('Loosen a filter, or clear them all.')).toBeInTheDocument()
+    unmount()
+    vi.unstubAllGlobals()
+    useAuthStore.setState({ phase: 'checking', me: null, notice: null })
+    api(['sales_rep'], { 'GET /pursuits': () => ({ status: 500, json: { error: 'Server error.' } }) })
+    render(<App />)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('greys out the columns outside a stage filter and says so, instead of showing totals above no cards', async () => {
+    api()
+    window.location.hash = `#/pursuits?stage=${ST_RFQ}`
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(lead).toHaveTextContent('Outside the stage filter')
+    expect(lead).not.toHaveTextContent('estimated')
+    expect(screen.getByRole('region', { name: 'RFQ stage' })).not.toHaveTextContent('Outside the stage filter')
+    expect(screen.getByText(/Stage totals follow every filter except Stage/)).toBeInTheDocument()
+  })
+
+  it('keeps typed line edits when an unrelated action succeeds, and clears them only when the lines are saved', async () => {
+    const { calls } = api(['sales_rep'], {
+      'PATCH /deals/:id': () => ({ json: { deal: { version: 4 } } }),
+      'PUT /pursuits/:id/lines': () => ({ json: { lines: DETAIL.lines } }),
+    })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
+    const dialog = await screen.findByRole('dialog')
+    const desc = await within(dialog).findByLabelText('Line 1 description')
+    await userEvent.type(desc, ' extended')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Winnability'), 'low')
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    await waitFor(() => expect(within(dialog).getByLabelText('Line 1 description')).toHaveValue('Controls extended'))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save line items' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ lines: [{ description: 'Controls extended' }] }))
+  })
+
+  it('shows a rating beside a line only while its margin is the saved one, and a lines total that notes a mismatch', async () => {
+    api()
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByLabelText('Line 1 description')
+    expect(within(dialog).getByText(/Profitability:/).parentElement).toHaveTextContent('Unclassified')
+    await userEvent.type(within(dialog).getByLabelText('Line 1 expected margin'), '25')
+    expect(within(dialog).getByText(/Profitability:/).parentElement).toHaveTextContent('set when saved')
+    expect(within(dialog).getByTestId('lines-total')).toHaveTextContent('Lines total ₱5,000.00')
+    await userEvent.clear(within(dialog).getByLabelText('Line 1 estimate'))
+    await userEvent.type(within(dialog).getByLabelText('Line 1 estimate'), '4000')
+    expect(within(dialog).getByTestId('lines-total')).toHaveTextContent('differs from the pursuit estimate ₱5,000.00')
+  })
+
+  it('keeps the board on screen while a move is reloaded, instead of blanking it', async () => {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let n = 0
+    api(['sales_rep'], {
+      'GET /pursuits': async () => {
+        n += 1
+        if (n > 1) await held
+        return { json: LIST }
+      },
+      'PATCH /deals/:id': () => ({ json: { deal: { version: 2 } } }),
+    })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.selectOptions(within(lead).getByLabelText('Move Alpha to stage'), ST_RFQ)
+    await waitFor(() => expect(screen.getByText(/Updating…/)).toBeInTheDocument())
+    expect(screen.getByRole('region', { name: 'Sales Lead stage' })).toBeInTheDocument()
+    expect(screen.queryByText('Loading pursuits…')).not.toBeInTheDocument()
+    release()
+    await waitFor(() => expect(screen.queryByText(/Updating…/)).not.toBeInTheDocument())
+  })
+
+  it('rewrites the address for filter changes instead of adding a history entry for each', async () => {
+    api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const before = window.history.length
+    await userEvent.selectOptions(screen.getByLabelText('Year'), '2026')
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    await waitFor(() => expect(window.location.hash).toContain('view=table'))
+    expect(window.location.hash).toContain('year=2026')
+    expect(window.history.length).toBe(before)
+  })
+
+  it('does not ask the server again when switching between board and table: the same rows', async () => {
+    const { calls } = api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const asked = calls.filter((c) => c.path === '/pursuits').length
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    await screen.findByRole('table')
+    await waitFor(() => expect(window.location.hash).toContain('view=table'))
+    expect(calls.filter((c) => c.path === '/pursuits').length).toBe(asked)
+  })
+
+  it('is offered to anyone who reads accounts and to no one else', async () => {
+    api(['sales_rep'])
+    const { unmount } = render(<App />)
+    const menu = await screen.findByRole('navigation', { name: 'Main menu' })
+    expect(within(menu).getAllByText('Sales Pursuits').length).toBeGreaterThan(0)
+    unmount()
+    vi.unstubAllGlobals()
+    useAuthStore.setState({ phase: 'checking', me: null, notice: null })
+    api(['hr'])
+    render(<App />)
+    const menu2 = await screen.findByRole('navigation', { name: 'Main menu' })
+    expect(within(menu2).queryByText('Sales Pursuits')).not.toBeInTheDocument()
+  })
+})

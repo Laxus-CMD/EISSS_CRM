@@ -4,7 +4,7 @@ import { forbidden, HttpError } from '../../http.ts'
 import type { Actor } from '../../sessions.ts'
 import { audit } from '../audit/audit.ts'
 import { getDeal, type DealRecord } from '../deals/service.ts'
-import { parseProfitability, parseTier, rateMargin, rateTier, type ProfitabilityRule, type Rating, type TierRule } from './classify.ts'
+import { parseProfitability, parseTier, rateMargin, rateTier, type ProfitabilityRule, type Rating, type TierRule } from '../../../shared/pursuitRatings.ts'
 
 /**
  * Sales pursuits are deals. This module is the working view over them: filters, board totals, line
@@ -138,6 +138,8 @@ function orderBy(sort: SortKey, group: GroupKey, basis: DateBasis): string {
 
 export interface PursuitRow {
   id: string
+  /** The deal's version, needed to move its stage or change it safely. */
+  version: number
   name: string
   account: { id: string; name: string }
   owner: { id: string; name: string; isActive: boolean }
@@ -162,6 +164,7 @@ export interface PursuitRow {
 
 interface RawRow {
   id: string
+  version: number
   name: string
   account_id: string
   account_name: string
@@ -199,6 +202,7 @@ function toRow(r: RawRow, rules: Rules, basis: DateBasis): PursuitRow {
   const lineRatings = r.margins.map((m) => rateMargin(m, rules.profitability))
   return {
     id: r.id,
+    version: r.version,
     name: r.name,
     account: { id: r.account_id, name: r.account_name },
     owner: { id: r.owner_id, name: r.owner_name, isActive: r.owner_active },
@@ -234,7 +238,7 @@ export async function listPursuits(t: Queryable, actor: Actor, q: PursuitQuery, 
   const editable = accountsEditable(actor, p)
   const where = pursuitWhere(actor, p, q.filter, rules, true)
   const { rows } = await t.query<RawRow>(
-    `SELECT d.id, d.name, d.account_id, a.name AS account_name, d.owner_id, o.name AS owner_name, o.is_active AS owner_active,
+    `SELECT d.id, d.version, d.name, d.account_id, a.name AS account_name, d.owner_id, o.name AS owner_name, o.is_active AS owner_active,
             d.stage_id, s.name AS stage_name, s.kind AS stage_kind, s.position AS stage_position,
             d.amount_minor::text AS amount_minor, d.winnability,
             to_char(d.expected_close_on, 'YYYY-MM-DD') AS expected_close_on,

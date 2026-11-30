@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseProfitability, parseTier, rateMargin, rateTier } from './classify.ts'
+import { parseProfitability, parseTier, rateMargin, rateTier } from './pursuitRatings.ts'
 
 // Synthetic thresholds only.
 const P = { highMinBp: 2000, mediumMinBp: 1000 }

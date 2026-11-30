@@ -19,6 +19,8 @@ export interface Deal {
   owner: { id: string; name: string; isActive: boolean }
   stage: { id: string; name: string; kind: StageKind }
   amountMinor: number | null
+  /** High, medium or low; null is unclassified. */
+  winnability?: 'high' | 'medium' | 'low' | null
   currency: 'PHP'
   expectedCloseOn: string | null
   closedAt: string | null

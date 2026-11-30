@@ -59,7 +59,20 @@ A working view under CRM: **Sales Lead → Budgetary → RFQ → PO**, as a boar
 - **Phase B1 (the tracker's server): built and verified, committed.** `GET /api/pursuits` (combined filters, sort, group, paging, and per-stage counts and value under the same filters), `GET /api/pursuits/:id`, `PUT /:id/lines`, the thread (`GET` and `POST /:id/thread`), `GET /api/regions`, `PUT /api/accounts/:id/region`, and winnability on deals. Index migration 023. 56 new tests. CRA: pass with warnings; its three recommended fixes (a false "unclassified" discipline, fractional thresholds, a thread that hid its newest entries) and the cheap ones (archived re-check after the lock, winnability in the create audit, boundary, time-zone and archived-write tests) are in. Verified sequentially with one worker: typecheck, lint and every server slice exit 0 (39 server and shared files).
 - **Checked against the code during the review:** follow-ups use exactly the account row rule, so they cannot leak more than the account does; quotes and orders are withheld unless the person has salesRead; stage moves still go only through `PATCH /api/deals/:id`, so the database always logs them; the index on `sales_orders(deal_id)` and `quotes(deal_id)` was missing and is added in 023.
 
-## Carried into B2 (screens)
+- **Phase B2 (the screens): built and verified, committed.** The Sales Pursuits page (board and table over the same rows, shared filter bar, the date basis stated, filters and view in the URL), the pursuit detail (stage move, winnability, region on the customer, a line editor with a lines total, linked quotes, orders and follow-ups, the thread), demo parity with one tested in-memory query, and the rating rules moved to `shared/` so the server and demo cannot drift. CRA: pass with warnings. Fixed before committing: typed line edits were discarded by unrelated actions; the profitability pill could show a neighbour's rating; board columns showed totals above no cards under a Stage filter; every reload blanked the board; filter changes stacked history entries; MultiSelect focus and ARIA; a wrong table scope; an inconsistent demo comparator; the "Customer amount" label overstated what it measures (now "Pursuit amount"). Verified sequentially with one worker: typecheck, lint (no warnings), frontend 29 files and 478 tests, server and shared 39 files and 626 tests, both builds, the figure scan, all exit 0. Archived-stage finding: stages cannot be archived while they hold deals, so no pursuit can be left without a board column.
+
+## Carried from the B2 review into phase C
+
+1. Selects that act on change (Move to, Stage, Winnability) send a write on every change. Some browsers fire change per arrow key on a closed select, and there is no confirmation for Won or Lost. Add an explicit Move button, or commit on blur, and decide whether Won and Lost need a reason (owner decision).
+2. The customer filter lists the first 200 customers and says so; it needs a server-side search.
+3. The region write uses the account version read just before the write, so it is not protected against a stale view. Changing a customer's region moves all its pursuits between territories: confirm before doing it.
+4. Table group counts count loaded rows only.
+5. Deep links: nothing yet builds `#/pursuits?territory=...` links. Phase C adds them from the territory dashboards.
+6. Board and table do not mark provisional territories; only the detail does.
+
+## Carried into B2 (screens), now done
+
+Items 1 to 6 below were the B2 scope and are resolved or moved above.
 
 1. Replacing lines does not bump the deal version, so two editors at once is last-writer-wins. The screen must reload before saving and say so.
 2. The thread shows the latest 500 entries; add paging if a thread ever needs more.
@@ -69,4 +82,4 @@ A working view under CRM: **Sales Lead → Budgetary → RFQ → PO**, as a boar
 
 ## Resume point
 
-Phase B1 is committed. Next: phase B2, the screens: the Sales Pursuits page (board and searchable table over the same rows, with a shared filter bar and the date-basis control), the pursuit detail with lines and the thread, region assignment on accounts, the `#/deals` alias, and demo parity. The stage rename still waits for D1.
+Phases A, B1 and B2 are committed. Next: phase C, the territory dashboards: one booking definition read from the database (confirmed orders by customer PO date), a territory dashboard for a chosen quarter (booked sales, quota progress, remaining gap, open pipeline by stage, sales by quota category, follow-ups), a company rollup for `territoryRead`, server routes for targets and snapshots behind the capabilities with audit, and links from the territory page into the tracker. The `#/deals` alias and the stage rename still wait for D1. Live quota progress cannot be valid until the owner supplies the targets through the private store.

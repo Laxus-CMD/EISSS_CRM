@@ -47,7 +47,7 @@ async function walk(hash: string) {
 }
 
 describe('every page, for every role', () => {
-  const pages = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'territory', 'admin']
+  const pages = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'territory', 'pursuits', 'admin']
   for (const persona of PERSONAS) {
     it.each(pages)(`${persona.label}: #/%s`, async (page) => {
       session.persona = persona.id
@@ -61,6 +61,7 @@ describe('every tab and detail screen', () => {
   const hashes = [
     ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
     '#/operations/items', '#/operations/stock', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers', '#/operations/projects', `#/operations/projects/${ID(25, 1)}`,
+    '#/pursuits?view=table', '#/pursuits?view=table&group=customer&sort=amount', '#/pursuits?territory=TL2&year=2026', `#/pursuits/${ID(8, 1)}`, `#/pursuits/${ID(8, 3)}?view=table`,
     '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
     `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
   ]

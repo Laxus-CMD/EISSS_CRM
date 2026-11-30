@@ -1,5 +1,5 @@
 import { canSeeOperations, canSeeTerritory, type Capabilities } from '@shared/access'
-import { BookOpen, Briefcase, Columns3, House, Map as MapIcon, Package, ShieldCheck, Target, Users } from 'lucide-react'
+import { BookOpen, Briefcase, Columns3, Crosshair, House, Map as MapIcon, Package, ShieldCheck, Target, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
 import OverviewPage from '@/app/OverviewPage'
@@ -25,6 +25,7 @@ import { useApplyTheme } from '@/store/useThemeStore'
 
 // The map and its geometry load only when this page is opened.
 const TerritoryPage = lazy(() => import('@/features/territory/TerritoryPage'))
+const PursuitsPage = lazy(() => import('@/features/pursuits/PursuitsPage'))
 
 interface PageDef extends MenuItem {
   /** Whether the menu shows it. The API refuses anyone else anyway. */
@@ -36,6 +37,19 @@ const PAGE_DEFS: PageDef[] = [
   { page: 'overview', label: 'Overview', short: 'Home', icon: House, group: 'workspace', allowed: () => true, render: () => <OverviewPage /> },
   { page: 'leads', label: 'Leads', short: 'Leads', icon: Target, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <LeadsPage route={r} /> },
   { page: 'deals', label: 'Pipeline', short: 'Deals', icon: Columns3, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: () => <PipelinePage /> },
+  {
+    page: 'pursuits',
+    label: 'Sales Pursuits',
+    short: 'Pursuit',
+    icon: Crosshair,
+    group: 'workspace',
+    allowed: (c) => c.accountsRead !== 'none',
+    render: (r) => (
+      <Suspense fallback={<Loading label="Loading Sales Pursuits" />}>
+        <PursuitsPage route={r} />
+      </Suspense>
+    ),
+  },
   { page: 'accounts', label: 'Accounts', short: 'Accounts', icon: Briefcase, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <AccountsPage route={r} /> },
   { page: 'employees', label: 'Employees', short: 'People', icon: Users, group: 'workspace', allowed: () => true, render: (r) => <EmployeesPage route={r} /> },
   { page: 'accounting', label: 'Accounting', short: 'Books', icon: BookOpen, group: 'workspace', allowed: (c) => c.accountingRead, render: (r) => <AccountingPage route={r} /> },

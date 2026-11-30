@@ -5,6 +5,9 @@
 import { canSeeTerritory, capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
 import { dueGroup, DUE_GROUPS, type DueGroup } from '@shared/due'
 import type { Item } from '@/features/operations/api'
+import { filtersFromQuery } from '@/features/pursuits/filters'
+import { buildDemoPursuits, DEMO_RULES, demoPursuitDetail, demoRegions, demoThread } from './pursuits'
+import { queryPursuits } from './pursuitQuery'
 import { DEMO_TERRITORY_SNAPSHOTS } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
 
@@ -124,6 +127,27 @@ export function createHandler(demo: Demo = buildDemo()) {
     if (path === '/territory/snapshot') {
       if (!canSeeTerritory(caps)) return denied
       return ok(DEMO_TERRITORY_SNAPSHOTS)
+    }
+    if (path === '/regions') {
+      if (caps.accountsRead === 'none') return denied
+      return ok(demoRegions())
+    }
+    if (path === '/pursuits') {
+      if (caps.accountsRead === 'none') return denied
+      const { filters } = filtersFromQuery(url.search.slice(1))
+      const data = buildDemoPursuits(demo, visibleDeals, TIME_ZONE)
+      const limit = Math.min(Math.max(Number(q.get('limit') ?? 200) || 200, 1), 500)
+      const offset = Math.max(Number(q.get('offset') ?? 0) || 0, 0)
+      return ok(queryPursuits(data.items, filters, DEMO_RULES, demo.stages.filter((s) => !s.archivedAt), limit, offset))
+    }
+    if ((m = /^\/pursuits\/([0-9a-f-]{36})(\/thread)?$/.exec(path))) {
+      if (caps.accountsRead === 'none') return denied
+      if (m[2]) {
+        const thread = demoThread(demo, visibleDeals, m[1]!)
+        return thread ? ok({ thread }) : missing
+      }
+      const detail = demoPursuitDetail(demo, buildDemoPursuits(demo, visibleDeals, TIME_ZONE), visibleDeals, m[1]!, caps.salesRead)
+      return detail ? ok(detail) : missing
     }
     if (path === '/stages') {
       if (caps.accountsRead === 'none') return denied
