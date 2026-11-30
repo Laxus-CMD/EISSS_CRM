@@ -10,6 +10,7 @@ import { buildDemoPursuits, DEMO_RULES, demoFeedItem, demoPursuitDetail, demoReg
 import { queryPursuits } from './pursuitQuery'
 import { DEMO_TERRITORY_SNAPSHOTS, demoFollowUps, demoTerritoryAccess, demoTerritoryOverview, demoTerritoryProfile } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
+import type { DemoAccount } from './accounts'
 
 export interface Answer { status: number; json: unknown }
 
@@ -23,7 +24,8 @@ export const PERSONAS: { id: string; label: string; roles: Role[] }[] = [
   { id: 'employee', label: 'Employee', roles: ['employee'] },
 ]
 
-export const session: { signedIn: boolean; persona: string } = { signedIn: true, persona: 'all' }
+/** Nobody is signed in when the demo opens. `account` is who signed in (null only in tests that set the session directly). */
+export const session: { signedIn: boolean; persona: string; account: DemoAccount | null } = { signedIn: false, persona: 'all', account: null }
 const rolesNow = (): Role[] => (PERSONAS.find((p) => p.id === session.persona) ?? PERSONAS[0]!).roles
 
 const ok = (json: unknown): Answer => ({ status: 200, json })
@@ -56,7 +58,7 @@ export function createHandler(demo: Demo = buildDemo()) {
   const meFor = (roles: Role[]) => {
     const hasReports = roles.some((r) => r === 'sales_manager' || r === 'director')
     return {
-      user: { id: meUser, email: 'dana.reyes@demo.example', name: 'Dana Reyes' },
+      user: { id: meUser, email: session.account?.email ?? 'dana.reyes@demo.example', name: session.account?.name ?? 'Dana Reyes' },
       roles, employeeId: demo.me.employeeId, hasReports, caps: capabilities(roles, hasReports),
     }
   }
@@ -70,6 +72,7 @@ export function createHandler(demo: Demo = buildDemo()) {
     const q = url.searchParams
     if (path === '/auth/logout' && method === 'POST') {
       session.signedIn = false
+      session.account = null
       return ok({ ok: true })
     }
     if (path === '/auth/login' && method === 'POST') {
