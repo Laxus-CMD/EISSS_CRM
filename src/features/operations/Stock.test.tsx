@@ -87,7 +87,7 @@ describe('Stock tab', () => {
     api(['employee'])
     render(<App />)
     await screen.findByRole('navigation', { name: 'Main menu' })
-    expect(screen.queryByRole('tab', { name: 'Stock' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Stock' })).toBeNull()
   })
 
   it('sends the below reorder and zero filters', async () => {

@@ -62,8 +62,8 @@ describe('Projects tab', () => {
     render(<App />)
     await screen.findByRole('navigation', { name: 'Main menu' })
     await waitFor(() => expect(useAuthStore.getState().phase).toBe('signed-in'))
-    if (shown) expect(await screen.findByRole('tab', { name: 'Projects' })).toBeInTheDocument()
-    else expect(screen.queryByRole('tab', { name: 'Projects' })).toBeNull()
+    if (shown) expect(await screen.findByRole('link', { name: 'Projects' })).toBeInTheDocument()
+    else expect(screen.queryByRole('link', { name: 'Projects' })).toBeNull()
   })
 
   it('lists projects and says No budget set when there is none, never zero', async () => {

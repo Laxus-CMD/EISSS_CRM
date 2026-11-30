@@ -3,19 +3,19 @@ import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 const FIELD_BASE =
-  'rounded-lg border border-line bg-surface px-3 text-[13.5px] text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none dark:bg-interactive'
+  'rounded-lg border border-line bg-surface px-3 text-[14px] text-ink transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/15 focus:outline-none dark:bg-interactive'
 
 /** Shared look for inputs. A width or height in `className` replaces the default, so `w-24` really is 96px. */
 function fieldClass(className?: string, extra = ''): string {
   const all = `${extra} ${className ?? ''}`
   const hasWidth = /(^|\s)w-/.test(all)
   const hasHeight = /(^|\s)h-/.test(all)
-  return cn(FIELD_BASE, !hasWidth && 'w-full', !hasHeight && 'h-9', extra, className)
+  return cn(FIELD_BASE, !hasWidth && 'w-full', !hasHeight && 'h-10', extra, className)
 }
 
 export function Label({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <label className={cn('flex flex-col gap-1.5 text-[12.5px] font-medium text-muted', className)}>
+    <label className={cn('flex flex-col gap-1.5 text-[13px] font-medium text-muted', className)}>
       {label}
       {children}
     </label>

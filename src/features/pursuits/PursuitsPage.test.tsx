@@ -88,6 +88,8 @@ const api = (roles: Parameters<typeof meFor>[0] = ['sales_rep'], extra: Record<s
     ...extra,
   })
 
+const openFilters = () => userEvent.click(screen.getByRole('button', { name: /^Filters/ }))
+
 describe('Sales Pursuits', () => {
   it('shows each stage with its count and estimated value, and says when an estimate is missing', async () => {
     api()
@@ -128,6 +130,7 @@ describe('Sales Pursuits', () => {
     expect(last.get('region')).toBeNull()
     const filters = screen.getByRole('region', { name: 'Filters' })
     expect(within(filters).getByRole('button', { name: /Territory\s*TL2/ })).toBeInTheDocument()
+    await openFilters()
     expect(within(filters).getByLabelText('Year')).toHaveValue('2026')
     expect(within(filters).getByLabelText('Date basis')).toHaveValue('expected_close')
     expect(screen.getByTestId('date-basis-note')).toHaveTextContent('Showing pursuits whose expected close is in November 2026.')
@@ -137,6 +140,7 @@ describe('Sales Pursuits', () => {
     api()
     render(<App />)
     await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await openFilters()
     expect(screen.getByTestId('date-basis-note')).toHaveTextContent('Dates shown are the created.')
     await userEvent.selectOptions(screen.getByLabelText('Date basis'), 'customer_po')
     expect(screen.getByTestId('date-basis-note')).toHaveTextContent('customer po date')
@@ -159,6 +163,7 @@ describe('Sales Pursuits', () => {
     api()
     render(<App />)
     await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await openFilters()
     const month = screen.getByLabelText('Month')
     expect(month).toBeDisabled()
     await userEvent.selectOptions(screen.getByLabelText('Year'), '2026')
@@ -355,6 +360,7 @@ describe('Sales Pursuits', () => {
     render(<App />)
     await screen.findByRole('region', { name: 'Sales Lead stage' })
     const before = window.history.length
+    await openFilters()
     await userEvent.selectOptions(screen.getByLabelText('Year'), '2026')
     await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
     await waitFor(() => expect(window.location.hash).toContain('view=table'))
@@ -362,15 +368,138 @@ describe('Sales Pursuits', () => {
     expect(window.history.length).toBe(before)
   })
 
-  it('does not ask the server again when switching between board and table: the same rows', async () => {
-    const { calls } = api()
+  it('reads up to 500 for the board and one page of 50 for the table', async () => {
+    const asked: URLSearchParams[] = []
+    api(['sales_rep'], { 'GET /pursuits': (_b, url) => (asked.push(url.searchParams), { json: LIST }) })
     render(<App />)
     await screen.findByRole('region', { name: 'Sales Lead stage' })
-    const asked = calls.filter((c) => c.path === '/pursuits').length
+    expect(asked.at(-1)!.get('limit')).toBe('500')
+    expect(asked.at(-1)!.get('offset')).toBeNull()
     await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
     await screen.findByRole('table')
-    await waitFor(() => expect(window.location.hash).toContain('view=table'))
-    expect(calls.filter((c) => c.path === '/pursuits').length).toBe(asked)
+    await waitFor(() => expect(asked.at(-1)!.get('limit')).toBe('50'))
+    expect(asked.at(-1)!.get('offset')).toBeNull()
+  })
+
+  it('keeps only search, stage, territory and the Filters button in view until Filters is opened', async () => {
+    api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const filters = screen.getByRole('region', { name: 'Filters' })
+    expect(within(filters).getByRole('searchbox', { name: 'Search pursuits' })).toBeInTheDocument()
+    expect(within(filters).getByRole('button', { name: /^Stage/ })).toBeInTheDocument()
+    expect(within(filters).getByRole('button', { name: /^Territory/ })).toBeInTheDocument()
+    for (const hidden of [/^Region/, /^Customer/, /^Winnability/, /^Discipline/]) expect(within(filters).queryByRole('button', { name: hidden })).toBeNull()
+    expect(within(filters).queryByLabelText('Year')).toBeNull()
+    await openFilters()
+    for (const shown of [/^Region/, /^Customer/, /^Winnability/, /^Discipline/]) expect(within(filters).getByRole('button', { name: shown })).toBeInTheDocument()
+    expect(within(filters).getByLabelText('Year')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Filters/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('shows every applied filter as a chip that removes just that filter, and says how many are behind Filters', async () => {
+    api()
+    window.location.hash = '#/pursuits?territory=TL2&winnability=high,low&year=2026&month=11'
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const chips = screen.getByRole('list', { name: 'Applied filters' })
+    expect(within(chips).getByRole('button', { name: 'Remove filter Territory: TL2 Visayas' })).toBeInTheDocument()
+    expect(within(chips).getByRole('button', { name: 'Remove filter Winnability: High' })).toBeInTheDocument()
+    expect(within(chips).getByRole('button', { name: 'Remove filter Winnability: Low' })).toBeInTheDocument()
+    expect(within(chips).getByRole('button', { name: 'Remove filter Year: 2026' })).toBeInTheDocument()
+    expect(within(chips).getByRole('button', { name: 'Remove filter Month: November' })).toBeInTheDocument()
+    // Winnability and Year are behind the button.
+    expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent('2')
+    await userEvent.click(within(chips).getByRole('button', { name: 'Remove filter Winnability: High' }))
+    await waitFor(() => expect(window.location.hash).toContain('winnability=low'))
+    expect(window.location.hash).not.toContain('high')
+    expect(window.location.hash).toContain('territory=TL2')
+    await userEvent.click(within(screen.getByRole('list', { name: 'Applied filters' })).getByRole('button', { name: 'Clear all' }))
+    await waitFor(() => expect(window.location.hash).not.toContain('territory'))
+    expect(window.location.hash).not.toContain('winnability')
+    expect(window.location.hash).not.toContain('year')
+  })
+
+  it('removing the year also removes the month', async () => {
+    api()
+    window.location.hash = '#/pursuits?year=2026&month=11'
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter Year: 2026' }))
+    await waitFor(() => expect(window.location.hash).not.toContain('year'))
+    expect(window.location.hash).not.toContain('month')
+  })
+
+  it('puts sort next to the results, and group only where it applies: the table', async () => {
+    api()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(within(screen.getByRole('region', { name: 'Filters' })).queryByLabelText('Sort by')).toBeNull()
+    expect(screen.getByLabelText('Sort by')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Group by')).toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    await screen.findByRole('table')
+    expect(screen.getByLabelText('Group by')).toBeInTheDocument()
+  })
+
+  it('shows six columns, with next follow-up among them, and the rest on request', async () => {
+    api()
+    window.location.hash = '#/pursuits?view=table'
+    render(<App />)
+    const table = await screen.findByRole('table')
+    const heads = () => within(table).getAllByRole('columnheader').map((h) => h.textContent)
+    expect(heads()).toEqual(['Pursuit', 'Customer', 'Stage', 'Estimate', 'Next follow-up', 'Owner'])
+    await userEvent.click(screen.getByRole('button', { name: 'More columns' }))
+    expect(heads()).toEqual(['Pursuit', 'Customer', 'Territory · region', 'Stage', 'Estimate', 'Next follow-up', 'Winnability', 'Disciplines', 'Created', 'Owner'])
+    await userEvent.click(screen.getByRole('button', { name: 'Fewer columns' }))
+    expect(heads()).toHaveLength(6)
+  })
+
+  it('pages the table: says which rows these are, asks for the next page, and starts again after a filter changes', async () => {
+    const asked: URLSearchParams[] = []
+    api(['sales_rep'], { 'GET /pursuits': (_b, url) => (asked.push(url.searchParams), { json: { ...LIST, total: 120 } }) })
+    window.location.hash = '#/pursuits?view=table'
+    render(<App />)
+    await screen.findByRole('table')
+    const pager = screen.getByRole('navigation', { name: 'Pagination' })
+    expect(pager).toHaveTextContent('Showing 1 to 50 of 120')
+    expect(pager).toHaveTextContent('Page 1 of 3')
+    expect(within(pager).getByRole('button', { name: 'Previous' })).toBeDisabled()
+    await userEvent.click(within(pager).getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(asked.at(-1)!.get('offset')).toBe('50'))
+    expect(await screen.findByText(/Showing 51 to 100 of 120/)).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Pagination' })).getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(asked.at(-1)!.get('offset')).toBe('100'))
+    expect(await screen.findByText(/Showing 101 to 120 of 120/)).toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Pagination' })).getByRole('button', { name: 'Next' })).toBeDisabled()
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search pursuits' }), 'a')
+    await waitFor(() => expect(asked.at(-1)!.get('q')).toBe('a'))
+    expect(asked.at(-1)!.get('offset')).toBeNull()
+    expect(await screen.findByText(/Showing 1 to 50 of 120/)).toBeInTheDocument()
+  })
+
+  it('leaves out group counts when the table shows only one page, since they would count only that page', async () => {
+    api(['sales_rep'], { 'GET /pursuits': () => ({ json: { ...LIST, total: 120 } }) })
+    window.location.hash = '#/pursuits?view=table'
+    render(<App />)
+    const table = await screen.findByRole('table')
+    const group = within(table).getAllByRole('rowheader').find((h) => /TL2 Visayas/.test(h.textContent ?? ''))!
+    expect(group.textContent).toBe('TL2 Visayas')
+  })
+
+  it('shows no pager when everything fits on one page', async () => {
+    api()
+    window.location.hash = '#/pursuits?view=table'
+    render(<App />)
+    await screen.findByRole('table')
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
+  })
+
+  it('tells a capped board to use the table, not just to narrow the filters', async () => {
+    api(['sales_rep'], { 'GET /pursuits': () => ({ json: { ...LIST, total: 612 } }) })
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(screen.getByText(/Showing the first 2 of 612\. The Table view pages through all of them\./)).toBeInTheDocument()
   })
 
   it('is offered to anyone who reads accounts and to no one else', async () => {

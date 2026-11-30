@@ -2,12 +2,13 @@ import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Pager } from '@/components/ui/Pager'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { SegmentedTabs } from '@/components/ui/Tabs'
 import { DealDialog } from '@/features/crm/DealDialog'
 import { crmApi } from '@/features/crm/api'
 import { pursuitsApi, type PursuitList, type PursuitRow } from '@/features/pursuits/api'
-import { FilterBar } from '@/features/pursuits/FilterBar'
+import { FilterBar, ResultsToolbar } from '@/features/pursuits/FilterBar'
 import { activeFilterCount, BASIS_LABEL, filtersFromQuery, filtersToQuery, type PursuitFilters, type ViewKind } from '@/features/pursuits/filters'
 import { PursuitBoard } from '@/features/pursuits/PursuitBoard'
 import { PursuitDetail } from '@/features/pursuits/PursuitDetail'
@@ -18,6 +19,9 @@ import { useCaps } from '@/store/useAuthStore'
 import { useDebounced } from '@/lib/useDebounced'
 import { useLoad } from '@/lib/useLoad'
 import { useUiStore } from '@/store/useUiStore'
+
+/** Rows per page in the table view. */
+const PAGE_SIZE = 50
 
 /**
  * Sales Pursuits: the deals of the company as a pipeline, from Sales Lead to PO, as a board and a
@@ -32,6 +36,9 @@ export default function PursuitsPage({ route }: { route: Route }) {
   const [filters, setFilters] = useState<PursuitFilters>(fromUrl.filters)
   const [view, setView] = useState<ViewKind>(fromUrl.view)
   const [seenUrl, setSeenUrl] = useState(urlQuery)
+  // The table reads one page at a time. Any change to what is listed starts again at page 1.
+  const [page, setPage] = useState(1)
+  const [wide, setWide] = useState(false)
   const mine = filtersToQuery(filters, view)
 
   // An address that changed from outside (a link, Back) replaces what is on screen.
@@ -40,6 +47,7 @@ export default function PursuitsPage({ route }: { route: Route }) {
     if (filtersToQuery(fromUrl.filters, fromUrl.view) !== mine) {
       setFilters(fromUrl.filters)
       setView(fromUrl.view)
+      setPage(1)
     }
   }
 
@@ -51,8 +59,13 @@ export default function PursuitsPage({ route }: { route: Route }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled])
 
-  const fetchFilters = filtersFromQuery(settled).filters
-  const list = useLoad(() => pursuitsApi.list(fetchFilters), `pursuits:${filtersToQuery(fetchFilters, 'board')}`)
+  const fetched = filtersFromQuery(settled)
+  const fetchFilters = fetched.filters
+  // The board needs every card of its columns, so it reads up to 500. The table reads a page.
+  const paged = fetched.view === 'table'
+  const limit = paged ? PAGE_SIZE : 500
+  const offset = paged ? (page - 1) * PAGE_SIZE : 0
+  const list = useLoad(() => pursuitsApi.list(fetchFilters, { limit, offset }), `pursuits:${filtersToQuery(fetchFilters, 'board')}:${limit}:${offset}`)
   // What was last loaded stays on screen while the next answer is fetched, so a move or a filter does not blank the board.
   const [shown, setShown] = useState<PursuitList | null>(null)
   if (list.state === 'ready' && list.data !== shown) setShown(list.data)
@@ -65,6 +78,8 @@ export default function PursuitsPage({ route }: { route: Route }) {
   const showToast = useUiStore((s) => s.showToast)
 
   const data = list.state === 'error' ? null : shown
+  // A page past the end (the list shrank) goes back to the first.
+  if (data && paged && page > 1 && data.total > 0 && data.pursuits.length === 0 && list.state === 'ready') setPage(1)
   const dateLabel = BASIS_LABEL[data?.dateBasis ?? filters.basis]
   const canAdd = caps?.accountsWrite !== 'none'
 
@@ -93,6 +108,11 @@ export default function PursuitsPage({ route }: { route: Route }) {
     list.reload()
   }
 
+  const change = (patch: Partial<PursuitFilters>) => {
+    setFilters((f) => ({ ...f, ...patch }))
+    setPage(1)
+  }
+
   const open = (row: PursuitRow) => navigate({ page: 'pursuits', id: row.id, ...(settled ? { query: settled } : {}) })
   const closeDetail = () => navigate({ page: 'pursuits', ...(settled ? { query: settled } : {}) }, { replace: true })
 
@@ -106,7 +126,10 @@ export default function PursuitsPage({ route }: { route: Route }) {
             <SegmentedTabs
               label="View"
               value={view}
-              onChange={setView}
+              onChange={(v) => {
+                setView(v)
+                setPage(1)
+              }}
               options={[
                 { value: 'board', label: 'Board' },
                 { value: 'table', label: 'Table' },
@@ -124,7 +147,7 @@ export default function PursuitsPage({ route }: { route: Route }) {
 
       <FilterBar
         filters={filters}
-        onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))}
+        onChange={change}
         regions={regions.state === 'ready' ? regions.data : null}
         accounts={accounts.state === 'ready' ? accounts.data.accounts : []}
         accountsTotal={accounts.state === 'ready' ? accounts.data.total : 0}
@@ -142,15 +165,21 @@ export default function PursuitsPage({ route }: { route: Route }) {
           </EmptyState>
         ) : (
           <>
-            {data.total > data.pursuits.length ? (
-              <p className="num mb-2 text-xs text-muted">
-                Showing the first {data.pursuits.length} of {data.total}. Narrow the filters to see the rest. Stage totals count every match.{filters.stage.length ? ' They follow every filter except Stage.' : ''}
+            <ResultsToolbar filters={filters} onChange={change} view={view} wide={wide} onWide={setWide}>
+              <p className="num m-0">
+                {view === 'board' && data.total > data.pursuits.length ? (
+                  <>
+                    Showing the first {data.pursuits.length} of {data.total}. The Table view pages through all of them. Stage totals count every match.
+                  </>
+                ) : (
+                  <>
+                    {data.total.toLocaleString()} {data.total === 1 ? 'pursuit' : 'pursuits'}.
+                  </>
+                )}
+                {refreshing ? ' Updating…' : ''}
+                {filters.stage.length ? ' Stage totals follow every filter except Stage.' : ''}
               </p>
-            ) : (
-              <p className="num mb-2 text-xs text-muted">
-                {data.total} {data.total === 1 ? 'pursuit' : 'pursuits'}.{refreshing ? ' Updating…' : ''}{filters.stage.length ? ' Stage totals follow every filter except Stage.' : ''}
-              </p>
-            )}
+            </ResultsToolbar>
             {moveError ? (
               <p role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-xl bg-bad/10 px-3.5 py-2.5 text-[13px] text-bad">
                 <span>{moveError}</span>
@@ -160,9 +189,12 @@ export default function PursuitsPage({ route }: { route: Route }) {
               </p>
             ) : null}
             {view === 'board' ? (
-              <PursuitBoard rows={data.pursuits} stages={data.stages} onOpen={open} onMove={(r, s) => void move(r, s)} moving={moving} dateLabel={dateLabel} stageFilter={filters.stage} />
+              <PursuitBoard rows={data.pursuits} stages={data.stages} onOpen={open} onMove={(r, s) => void move(r, s)} moving={moving} stageFilter={filters.stage} />
             ) : (
-              <PursuitTable rows={data.pursuits} group={filters.group} onOpen={open} dateLabel={dateLabel} />
+              <>
+                <PursuitTable rows={data.pursuits} group={filters.group} onOpen={open} dateLabel={dateLabel} wide={wide} complete={data.pursuits.length === data.total} />
+                <Pager page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} busy={refreshing} />
+              </>
             )}
           </>
         )

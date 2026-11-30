@@ -50,9 +50,63 @@ export interface TerritoryOverview {
   company: Omit<TerritoryReport, 'id' | 'name' | 'provisional'>
 }
 
+/** What a territory is made of. Amounts are centavos. See server/core/territory/profile.ts for what each figure counts. */
+export interface RegionProfile {
+  id: string
+  code: string
+  name: string
+  provisional: boolean
+  customers: number
+  openPursuits: number
+  pipelineMinor: number
+  pipelineWithAmount: number
+  bookedMinor: number
+  bookedOrders: number
+}
+export interface TopCustomer {
+  id: string
+  name: string
+  regionCode: string
+  bookedMinor: number
+  pipelineMinor: number
+  openPursuits: number
+}
+export interface CustomerProfile {
+  total: number
+  withOpenPursuit: number
+  withBookedSales: number
+  quiet: number
+  top: TopCustomer[]
+  disciplines: { discipline: string; pursuits: number; estimateMinor: number }[]
+}
+export interface Conversion {
+  created: number
+  withPo: number
+  lost: number
+  inProgress: number
+  /** Null when nothing was created, never zero. */
+  conversionPct: number | null
+  medianDaysToPo: number | null
+  createdEstimateMinor: number
+  createdWithAmount: number
+  poEstimateMinor: number
+  poWithAmount: number
+}
+export interface TerritoryProfile {
+  territory: { id: string; name: string; provisional: boolean }
+  year: number
+  period: Period
+  scope: 'company' | 'partial'
+  complete: boolean
+  regions: RegionProfile[]
+  customers: CustomerProfile
+  conversion: Conversion
+}
+
 export const overviewApi = {
   get: (year: number, period: Period, territory?: string) => get<TerritoryOverview>(`/territory/overview${qs({ year, period, territory })}`),
   access: () => get<{ territories: { id: string; name: string; provisional: boolean }[] }>('/territory/access'),
+  profile: (territory: string, year: number, period: Period) => get<TerritoryProfile>(`/territory/profile${qs({ territory, year, period })}`),
   followUps: (territory: string) => get<{ items: FollowUpItem[]; total: number }>(`/territory/follow-ups${qs({ territory })}`),
 }
 
@@ -84,11 +138,12 @@ export function liveValues(o: TerritoryOverview, metric: 'booked' | 'pipeline'):
 }
 
 /** The tracker, filtered to a territory, year and optionally a stage or a sort. Territory-wide when no selection. */
-export function trackerHref(selection: Selection, year: number | null, extra: { stageId?: string; sort?: string } = {}): string {
+export function trackerHref(selection: Selection, year: number | null, extra: { stageId?: string; sort?: string; regionId?: string } = {}): string {
   const p = new URLSearchParams()
   if (selection !== 'all') p.set('territory', selection)
   if (year !== null) p.set('year', String(year))
   if (extra.stageId) p.set('stage', extra.stageId)
+  if (extra.regionId) p.set('region', extra.regionId)
   if (extra.sort) p.set('sort', extra.sort)
   return `#/pursuits?${p.toString()}`
 }

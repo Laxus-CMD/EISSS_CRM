@@ -1,5 +1,6 @@
 import type { SnapshotResponse } from '@/features/territory/model'
-import type { FollowUpItem, TerritoryOverview } from '@/features/territory/live'
+import type { FollowUpItem, TerritoryOverview, TerritoryProfile } from '@/features/territory/live'
+import { demoRegions } from './pursuits'
 
 /**
  * The demo's territory snapshot. Every figure here is invented for the demo. None is a company
@@ -99,4 +100,97 @@ export function demoFollowUps(territory: string, today: string, pursuit: { id: s
     { id: `${territory}-3`, subject: 'Send revised scope', dueOn: day(4), group: 'upcoming', owner, account, pursuit },
   ]
   return { items, total: items.length }
+}
+
+/** Customers the demo names in each territory. Invented, like every figure here. */
+const DEMO_CUSTOMERS: Record<string, string[]> = {
+  TL1: ['Luzon Pharma Supply', 'Harbor Light Foods'],
+  TL2: ['Mabini Textile Works', 'Sampaguita Hotels'],
+  TL3: ['Davao Cacao Traders'],
+}
+/** Invented sales activity per territory: pursuits created, got a PO, lost, and days to a PO. */
+const DEMO_ACTIVITY: Record<string, { created: number; withPo: number; lost: number; days: number }> = {
+  TL1: { created: 9, withPo: 3, lost: 1, days: 21 },
+  TL2: { created: 6, withPo: 1, lost: 1, days: 34 },
+  TL3: { created: 4, withPo: 1, lost: 0, days: 18 },
+}
+
+/**
+ * What a territory is made of, for the demo. Built from the demo's own overview, so the regions add
+ * up to the booked sales and pipeline the cards above show, as they do on the real server. The
+ * territory's figures are spread over its first two regions, and the rest are listed with zeros.
+ */
+export function demoTerritoryProfile(id: string, year: number, period: string, company: boolean, accounts: { id: string; name: string }[]): TerritoryProfile {
+  const overview = demoTerritoryOverview(year, period, company)
+  const rep = overview.territories.find((t) => t.id === id)!
+  const regions = demoRegions().territories.find((t) => t.id === id)?.regions ?? []
+  const split = (n: number): [number, number] => [Math.ceil(n * 0.6), n - Math.ceil(n * 0.6)]
+  const [p0, p1] = split(rep.pipeline.pursuits)
+  // Booked sales can only be in a second region when there is a second order to put there.
+  const book0 = rep.booked.orders > 1 ? Math.round(rep.booked.totalMinor * 0.7) : rep.booked.totalMinor
+  const book1 = rep.booked.totalMinor - book0
+  const orders0 = rep.booked.orders > 1 ? rep.booked.orders - 1 : rep.booked.orders
+  const orders1 = rep.booked.orders - orders0
+  const PER = 150_000_00
+  const names = DEMO_CUSTOMERS[id] ?? []
+  // One more customer with nothing going on, so "No activity" has something to show.
+  const customerCounts = [names.length ? 2 : 0, Math.max(names.length - 1, 0)]
+  const figures = [
+    { customers: customerCounts[0]!, open: p0, booked: book0, orders: orders0 },
+    { customers: customerCounts[1]!, open: p1, booked: book1, orders: orders1 },
+  ]
+  const idOf = (name: string) => accounts.find((a) => a.name === name)?.id ?? name
+  const a = DEMO_ACTIVITY[id] ?? { created: 0, withPo: 0, lost: 0, days: 0 }
+  const total = rep.pipeline.totalMinor
+  const mix = [
+    { discipline: 'automation', share: 0.5 },
+    { discipline: 'electrical', share: 0.3 },
+    { discipline: 'unclassified', share: 0.2 },
+  ].filter(() => rep.pipeline.pursuits > 0)
+  return {
+    territory: { id, name: rep.name, provisional: true },
+    year,
+    period: period as TerritoryProfile['period'],
+    scope: company ? 'company' : 'partial',
+    complete: true,
+    regions: regions.map((r, i) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      provisional: r.provisional,
+      customers: figures[i]?.customers ?? 0,
+      openPursuits: figures[i]?.open ?? 0,
+      pipelineMinor: (figures[i]?.open ?? 0) * PER,
+      pipelineWithAmount: figures[i]?.open ?? 0,
+      bookedMinor: figures[i]?.booked ?? 0,
+      bookedOrders: figures[i]?.orders ?? 0,
+    })),
+    customers: {
+      total: customerCounts[0]! + customerCounts[1]!,
+      withOpenPursuit: names.length,
+      withBookedSales: names.filter((_, i) => figures[Math.min(i, 1)]!.booked > 0).length,
+      quiet: names.length ? 1 : 0,
+      top: names.map((name, i) => ({
+        id: idOf(name),
+        name,
+        regionCode: regions[Math.min(i, 1)]?.code ?? '',
+        bookedMinor: figures[Math.min(i, 1)]!.booked,
+        pipelineMinor: figures[Math.min(i, 1)]!.open * PER,
+        openPursuits: figures[Math.min(i, 1)]!.open,
+      })),
+      disciplines: mix.map((m) => ({ discipline: m.discipline, pursuits: Math.max(1, Math.round(rep.pipeline.pursuits * m.share)), estimateMinor: Math.round(total * m.share) })),
+    },
+    conversion: {
+      created: a.created,
+      withPo: a.withPo,
+      lost: a.lost,
+      inProgress: a.created - a.withPo - a.lost,
+      conversionPct: a.created ? (a.withPo / a.created) * 100 : null,
+      medianDaysToPo: a.withPo ? a.days : null,
+      createdEstimateMinor: (a.created - 1) * PER,
+      createdWithAmount: Math.max(a.created - 1, 0),
+      poEstimateMinor: a.withPo * PER,
+      poWithAmount: a.withPo,
+    },
+  }
 }

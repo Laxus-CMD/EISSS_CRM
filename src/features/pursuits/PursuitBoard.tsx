@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Select } from '@/components/ui/Field'
 import type { PursuitRow, StageTotal } from '@/features/pursuits/api'
 import { Estimate, RatingPill } from '@/features/pursuits/parts'
-import { dateText, disciplineLabel, territoryText } from '@/features/pursuits/text'
+import { dateText, territoryText } from '@/features/pursuits/text'
 import { cn } from '@/lib/cn'
 
 /**
@@ -18,7 +18,6 @@ export function PursuitBoard({
   onOpen,
   onMove,
   moving,
-  dateLabel,
   stageFilter,
 }: {
   rows: PursuitRow[]
@@ -27,7 +26,6 @@ export function PursuitBoard({
   onMove: (row: PursuitRow, stageId: string) => void
   /** Pursuits whose move has not finished: they cannot be moved again yet. */
   moving: ReadonlySet<string>
-  dateLabel: string
   /** Stages chosen in the Stage filter. A column outside it keeps its place but shows no figures, since it lists no cards. */
   stageFilter: string[]
 }) {
@@ -74,32 +72,26 @@ export function PursuitBoard({
               {cards.map((r) => (
                 <li key={r.id} draggable={r.canEdit && !moving.has(r.id)} onDragStart={(e) => { e.dataTransfer.setData('text/plain', r.id); e.dataTransfer.effectAllowed = 'move' }} className={cn('rounded-[10px] border border-line bg-raised p-3 transition-[border-color] duration-[var(--dur-hover)] hover:border-line-strong', r.canEdit && 'cursor-grab active:cursor-grabbing')}>
                   <button type="button" onClick={() => onOpen(r)} className="block w-full cursor-pointer text-left">
-                    <span className="block truncate text-[13.5px] font-medium text-accent hover:underline">{r.name}</span>
-                    <span className="block truncate text-xs text-muted">{r.account.name}</span>
+                    <span className="block truncate text-[14px] font-medium text-accent hover:underline">{r.name}</span>
+                    <span className="block truncate text-[13px] text-muted">{r.account.name}</span>
                   </button>
-                  <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                    <Estimate minor={r.amountMinor} className="text-[14px] font-medium" />
+                  <div className="mt-3 flex items-baseline justify-between gap-2">
+                    <Estimate minor={r.amountMinor} className="text-[15px] font-medium" />
                     <RatingPill value={r.winnability} label="Win" />
                   </div>
-                  <p className="mt-1.5 truncate text-xs text-faint">
-                    {territoryText(r.territory, r.region)} · {r.owner.name}
-                  </p>
-                  {r.disciplines.length ? <p className="mt-1 truncate text-xs text-faint">{r.disciplines.map(disciplineLabel).join(', ')}</p> : null}
-                  <p className="num mt-1 flex justify-between gap-2 text-xs text-faint">
-                    <span>
-                      {dateLabel} {dateText(r.dateOn)}
-                    </span>
-                    <span>{r.nextFollowUpOn ? `Follow-up ${r.nextFollowUpOn}` : 'No follow-up'}</span>
+                  <p className="num mt-2 text-[13px]">{r.nextFollowUpOn ? <><span className="text-faint">Next </span>{dateText(r.nextFollowUpOn)}</> : <span className="text-faint">No follow-up</span>}</p>
+                  <p className="mt-1 truncate text-xs text-faint">
+                    {r.owner.name} · {territoryText(r.territory, r.region)}
                   </p>
                   {r.canEdit ? (
-                    <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+                    <label className="mt-3 flex items-center gap-2 text-[13px] text-muted">
                       Move to
                       <Select
                         aria-label={`Move ${r.name} to stage`}
                         disabled={moving.has(r.id)}
                         value={r.stage.id}
                         onChange={(e) => onMove(r, e.target.value)}
-                        className={cn('h-7 flex-1 text-xs')}
+                        className={cn('h-9 flex-1 text-[13px]')}
                       >
                         {stages.map((st) => (
                           <option key={st.stageId} value={st.stageId}>

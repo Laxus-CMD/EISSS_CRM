@@ -7,6 +7,7 @@ import type { Db } from '../../db.ts'
 import { actorOf, forbidden, parse } from '../../http.ts'
 import { isoDate, line } from '../../validation.ts'
 import { idOf } from '../accounts/routes.ts'
+import { territoryProfile } from './profile.ts'
 import { accessibleTerritories, assertTerritoryAccess, CATEGORIES, deleteTarget, importSnapshot, listSnapshots, listTargets, setTarget, territoryFollowUps, territoryOverview, type Period } from './service.ts'
 
 const PERIODS = ['Q1', 'Q2', 'Q3', 'Q4', 'FY'] as const
@@ -66,6 +67,15 @@ export function territoryRoutes(db: Db, config: Config): Router {
     const actor = actorOf(req)
     if (actor.caps.accountsRead === 'none') throw forbidden()
     res.json({ territories: await accessibleTerritories(db, actor) })
+  })
+
+  // What one territory is made of: its regions, its customers, and how its pursuits became POs.
+  router.get('/profile', async (req, res) => {
+    const actor = actorOf(req)
+    if (actor.caps.accountsRead === 'none') throw forbidden()
+    const q = parse(overviewQuery.extend({ territory }), req.query)
+    await assertTerritoryAccess(db, actor, q.territory)
+    res.json(await territoryProfile(db, actor, q.territory, q.year, q.period as Period, config.COMPANY_TIMEZONE))
   })
 
   router.get('/follow-ups', async (req, res) => {

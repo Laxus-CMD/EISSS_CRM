@@ -16,9 +16,11 @@ const VARIANTS: Record<Variant, string> = {
 
 const SIZES: Record<Size, string> = {
   /** 44 px tall: the one main action on a screen, easy to reach on a phone. */
-  lg: 'h-10 px-5 text-[14px]',
-  md: 'h-8 px-3.5 text-[13px]',
-  sm: 'h-7 px-2.5 text-[12.5px]',
+  lg: 'h-11 px-5 text-[15px]',
+  /** 40 px: the normal control. */
+  md: 'h-10 px-4 text-[14px]',
+  /** 32 px: compact, for dense rows and toolbars where space matters. */
+  sm: 'h-8 px-3 text-[13px]',
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

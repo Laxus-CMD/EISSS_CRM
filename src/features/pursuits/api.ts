@@ -124,7 +124,7 @@ export interface TerritoryRegions {
 }
 
 /** Filters as the server reads them: lists joined with commas, and nothing for an unset filter. */
-export function listParams(f: PursuitFilters, limit = 500) {
+export function listParams(f: PursuitFilters, limit = 500, offset = 0) {
   return {
     q: f.q || undefined,
     territory: f.territory.join(',') || undefined,
@@ -141,11 +141,13 @@ export function listParams(f: PursuitFilters, limit = 500) {
     sort: f.sort,
     group: f.group,
     limit,
+    offset: offset || undefined,
   }
 }
 
 export const pursuitsApi = {
-  list: (f: PursuitFilters) => get<PursuitList>(`/pursuits${qs(listParams(f))}`),
+  /** The board reads up to 500 at once. The table asks for one page at a time. Stage totals always count every match. */
+  list: (f: PursuitFilters, page: { limit?: number; offset?: number } = {}) => get<PursuitList>(`/pursuits${qs(listParams(f, page.limit, page.offset))}`),
   detail: (id: string) => get<PursuitDetail>(`/pursuits/${id}`),
   saveLines: (id: string, lines: LineInput[]) => put<{ lines: PursuitLine[] }>(`/pursuits/${id}/lines`, { lines }),
   post: (id: string, body: string) => post<{ entry: ThreadEntry }>(`/pursuits/${id}/thread`, { body }),

@@ -47,6 +47,7 @@ export function TerritoryMap({
   layersOn,
   onToggleLayer,
   marked = null,
+  plain = false,
 }: {
   view: TerritoryView | null
   selection: Selection
@@ -56,6 +57,8 @@ export function TerritoryMap({
   onToggleLayer: (id: string) => void
   /** The territory whose dashboard was last open: outlined as selected without zooming or dimming the others. */
   marked?: TerritoryId | null
+  /** No snapshot figures behind the map (the Live view): names only, with no legend and no per-territory figure line. */
+  plain?: boolean
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<Tip | null>(null)
@@ -199,9 +202,11 @@ export function TerritoryMap({
                   <text textAnchor="middle" y={-3 / k} className="terr-text terr-name">
                     {id} · {territoryName(id)}
                   </text>
-                  <text textAnchor="middle" y={13 / k} className="terr-text terr-sub">
-                    {row?.present ? (row.attainmentPct === null ? 'n/a' : `${fmtPct(row.attainmentPct)} of target`) : 'No figures'}
-                  </text>
+                  {plain ? null : (
+                    <text textAnchor="middle" y={13 / k} className="terr-text terr-sub">
+                      {row?.present ? (row.attainmentPct === null ? 'n/a' : `${fmtPct(row.attainmentPct)} of target`) : 'No figures'}
+                    </text>
+                  )}
                 </g>
               )
             })}
@@ -292,24 +297,26 @@ export function TerritoryMap({
           ))}
         </div>
 
-        <div className="map-chip absolute bottom-3 left-3 z-10 w-[min(270px,calc(100%-1.5rem))] rounded-[12px] px-3.5 py-3" aria-label="Map legend" role="group">
-          <p className="text-[12px] text-ink">{scale.legend.title}</p>
-          <div className="mt-2 h-2 rounded-full" style={{ background: scale.legend.gradient }} aria-hidden="true" />
-          <div className="relative mt-1 h-4 text-[11px] text-faint" aria-hidden="true">
-            {scale.legend.ticks.map((t) => (
-              <span key={t.label} className="num absolute whitespace-nowrap" style={{ left: `${t.at * 100}%`, transform: `translateX(-${t.at * 100}%)` }}>
-                {t.label}
-              </span>
-            ))}
+        {plain ? null : (
+          <div className="map-chip absolute bottom-3 left-3 z-10 w-[min(270px,calc(100%-1.5rem))] rounded-[12px] px-3.5 py-3" aria-label="Map legend" role="group">
+            <p className="text-[12px] text-ink">{scale.legend.title}</p>
+            <div className="mt-2 h-2 rounded-full" style={{ background: scale.legend.gradient }} aria-hidden="true" />
+            <div className="relative mt-1 h-4 text-[11px] text-faint" aria-hidden="true">
+              {scale.legend.ticks.map((t) => (
+                <span key={t.label} className="num absolute whitespace-nowrap" style={{ left: `${t.at * 100}%`, transform: `translateX(-${t.at * 100}%)` }}>
+                  {t.label}
+                </span>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-faint">{scale.legend.note}</p>
+            {scale.legend.showNoData ? (
+              <p className="mt-1.5 flex items-center gap-2 text-[11px] text-faint">
+                <i aria-hidden="true" className="nodata-swatch inline-block h-3 w-5 rounded-[3px]" />
+                No figures in this snapshot
+              </p>
+            ) : null}
           </div>
-          <p className="mt-1 text-[11px] leading-snug text-faint">{scale.legend.note}</p>
-          {scale.legend.showNoData ? (
-            <p className="mt-1.5 flex items-center gap-2 text-[11px] text-faint">
-              <i aria-hidden="true" className="nodata-swatch inline-block h-3 w-5 rounded-[3px]" />
-              No figures in this snapshot
-            </p>
-          ) : null}
-        </div>
+        )}
       </div>
       <figcaption className="mt-2 text-[11.5px] text-faint">{GEO.provenance.attribution}</figcaption>
     </figure>

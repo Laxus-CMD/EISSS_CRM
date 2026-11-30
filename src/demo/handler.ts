@@ -8,7 +8,7 @@ import type { Item } from '@/features/operations/api'
 import { filtersFromQuery } from '@/features/pursuits/filters'
 import { buildDemoPursuits, DEMO_RULES, demoFeedItem, demoPursuitDetail, demoRegions, demoThread } from './pursuits'
 import { queryPursuits } from './pursuitQuery'
-import { DEMO_TERRITORY_SNAPSHOTS, demoFollowUps, demoTerritoryAccess, demoTerritoryOverview } from './territory'
+import { DEMO_TERRITORY_SNAPSHOTS, demoFollowUps, demoTerritoryAccess, demoTerritoryOverview, demoTerritoryProfile } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
 
 export interface Answer { status: number; json: unknown }
@@ -138,6 +138,13 @@ export function createHandler(demo: Demo = buildDemo()) {
       if (!demoTerritoryAccess(canSeeTerritory(caps)).some((t) => t.id === id)) return fail(403, 'You do not have access to this territory.')
       const first = visibleDeals.find((d) => !d.archivedAt)
       return ok(demoFollowUps(id, today, first ? { id: first.id, name: first.name } : null))
+    }
+    if (path === '/territory/profile') {
+      if (caps.accountsRead === 'none') return denied
+      const id = q.get('territory') ?? ''
+      if (!demoTerritoryAccess(canSeeTerritory(caps)).some((t) => t.id === id)) return fail(403, 'You do not have access to this territory.')
+      const period = ['Q1', 'Q2', 'Q3', 'Q4', 'FY'].includes(q.get('period') ?? '') ? q.get('period')! : 'FY'
+      return ok(demoTerritoryProfile(id, Number(q.get('year')) || new Date().getFullYear(), period, canSeeTerritory(caps), demo.accounts))
     }
     if (path === '/territory/overview') {
       if (caps.accountsRead === 'none') return denied

@@ -62,6 +62,7 @@ describe('every tab and detail screen', () => {
     ...['periods', 'journals', 'documents', 'chart', 'tax-rates', 'mappings', 'reports'].flatMap((t) => [`#/accounting/${ID(12, 1)}/${t}`, `#/accounting/${ID(12, 2)}/${t}`]),
     '#/operations/items', '#/operations/stock', '#/operations/quotes', '#/operations/orders', '#/operations/purchasing', '#/operations/suppliers', '#/operations/projects', `#/operations/projects/${ID(25, 1)}`,
     '#/pursuits?view=table', '#/pursuits?view=table&group=customer&sort=amount', '#/pursuits?territory=TL2&year=2026', `#/pursuits/${ID(8, 1)}`, `#/pursuits/${ID(8, 3)}?view=table`,
+    '#/territory/luzon', '#/territory/visayas?year=2026&period=Q2', '#/territory/mindanao',
     '#/admin/audit', '#/admin/import', '#/admin/stages', '#/employees/departments',
     `#/accounts/${ID(4, 1)}`, `#/accounts/${ID(4, 7)}`, `#/leads/${ID(6, 1)}`, `#/employees/${ID(2, 2)}`,
   ]
@@ -71,6 +72,31 @@ describe('every tab and detail screen', () => {
 })
 
 describe('the demo', () => {
+  it('profiles each territory so its regions add up to the booked sales and pipeline of the overview', async () => {
+    for (const period of ['Q1', 'Q4', 'FY']) {
+      const overview = await get<{ territories: { id: string; booked: { totalMinor: number; orders: number }; pipeline: { totalMinor: number; pursuits: number } }[] }>(`/territory/overview?year=2026&period=${period}`)
+      for (const id of ['TL1', 'TL2', 'TL3']) {
+        const p = await get<{ regions: { bookedMinor: number; bookedOrders: number; pipelineMinor: number; openPursuits: number; customers: number }[]; customers: { total: number }; conversion: { created: number; withPo: number; lost: number; inProgress: number } }>(`/territory/profile?territory=${id}&year=2026&period=${period}`)
+        const o = overview.territories.find((t) => t.id === id)!
+        const sum = (f: (r: (typeof p.regions)[number]) => number) => p.regions.reduce((a, r) => a + f(r), 0)
+        expect(sum((r) => r.bookedMinor), `${id} ${period} booked`).toBe(o.booked.totalMinor)
+        expect(sum((r) => r.bookedOrders), `${id} ${period} orders`).toBe(o.booked.orders)
+        expect(sum((r) => r.pipelineMinor), `${id} ${period} pipeline`).toBe(o.pipeline.totalMinor)
+        expect(sum((r) => r.openPursuits), `${id} ${period} pursuits`).toBe(o.pipeline.pursuits)
+        expect(sum((r) => r.customers), `${id} customers`).toBe(p.customers.total)
+        expect(p.conversion.withPo + p.conversion.lost + p.conversion.inProgress).toBe(p.conversion.created)
+      }
+    }
+  })
+
+  it('opens the territory profile only for a territory the person may open', async () => {
+    session.persona = 'sales_rep'
+    await expect(get('/territory/profile?territory=TL1&year=2026&period=Q4')).rejects.toMatchObject({ status: 403 })
+    await expect(get('/territory/profile?territory=TL2&year=2026&period=Q4')).resolves.toBeTruthy()
+    session.persona = 'hr'
+    await expect(get('/territory/profile?territory=TL2&year=2026&period=Q4')).rejects.toMatchObject({ status: 403 })
+  })
+
   it('refuses every write with a clear message, and shows it where a save fails', async () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
       const res = await fetch('/api/accounts', { method })

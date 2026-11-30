@@ -374,7 +374,7 @@ function ActionRail({ children, followUps, today, others }: { children: ReactNod
  * quarter regroups open deals by expected close date from the deals themselves, and says how many
  * have no date and so belong to no quarter. Won is kept apart because it is not pipeline.
  */
-function Pipeline({ pipeline, won, generatedAt }: { pipeline: NonNullable<OverviewData['pipeline']>; won?: OverviewData['won']; generatedAt: string }) {
+function Pipeline({ pipeline, generatedAt }: { pipeline: NonNullable<OverviewData['pipeline']>; generatedAt: string }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [quarter, setQuarter] = useState<Quarter>('all')
   const thisYear = Number(generatedAt.slice(0, 4))
@@ -491,15 +491,7 @@ function Pipeline({ pipeline, won, generatedAt }: { pipeline: NonNullable<Overvi
           {loaded.truncated ? `Only the first ${loaded.deals.length.toLocaleString()} of ${loaded.total.toLocaleString()} open deals were read.` : ''}
         </p>
       ) : null}
-      {won ? (
-        <dl className="well m-0 mt-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 text-[13px]">
-          <dt className="text-xs text-muted">Won this month (not invoiced)</dt>
-          <dd className="m-0">
-            <Total {...won} />
-          </dd>
-        </dl>
-      ) : null}
-      <p className="pt-3 text-xs text-faint">Invoiced and collected are on each account and under Collections.</p>
+      <p className="pt-3 text-xs text-faint">Won this month is in the figures above. Invoiced and collected are on each account and under Collections.</p>
     </Card>
   )
 }
@@ -681,19 +673,24 @@ export default function OverviewPage() {
           </section>
         ) : null}
 
-        {/* Two columns that read independently: the centerpiece and exposure, then action, ownership and counts. */}
-        <div className="grid items-start gap-4 xl:grid-cols-12">
-          <div className="flex min-w-0 flex-col gap-4 xl:col-span-8">
-            {ready?.pipeline ? <Pipeline pipeline={ready.pipeline} won={ready.won} generatedAt={ready.generatedAt} /> : null}
-            {ready ? <Obligations collections={ready.collections} bills={ready.bills} today={today} /> : null}
-          </div>
-          <div className={cn('flex min-w-0 flex-col gap-4', ready ? 'xl:col-span-4' : 'xl:col-span-12')}>
-            {/* Shown even when Overview fails, so it can say it could not check. */}
-            {data.state !== 'loading' ? (
+        {/*
+          Needs attention comes first in reading order, so on a narrow screen it is above the analytics.
+          From xl it sits top right, beside the charts, with ownership and counts under it.
+        */}
+        <div className="grid items-start gap-4 xl:grid-cols-12 xl:grid-rows-[auto_1fr]">
+          {/* Shown even when Overview fails, so it can say it could not check. */}
+          {data.state !== 'loading' ? (
+            <div className={cn('min-w-0', ready ? 'xl:col-span-4 xl:col-start-9 xl:row-start-1' : 'xl:col-span-12')}>
               <ActionRail followUps={ready?.followUps} today={today} others={Boolean(ready?.collections || ready?.bills)}>
                 <NeedsAction data={ready} error={data.state === 'error' ? data.error : null} />
               </ActionRail>
-            ) : null}
+            </div>
+          ) : null}
+          <div className="flex min-w-0 flex-col gap-4 xl:col-span-8 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+            {ready?.pipeline ? <Pipeline pipeline={ready.pipeline} generatedAt={ready.generatedAt} /> : null}
+            {ready ? <Obligations collections={ready.collections} bills={ready.bills} today={today} /> : null}
+          </div>
+          <div className={cn('flex min-w-0 flex-col gap-4', ready ? 'xl:col-span-4 xl:col-start-9 xl:row-start-2' : 'xl:col-span-12')}>
             {ready?.accountsByOwner && c?.accounts ? <AccountsByOwner rows={ready.accountsByOwner} total={c.accounts.open} /> : null}
             {hasCounts && c ? (
               <Card aria-label="Workspace counts">
