@@ -5,7 +5,7 @@ import { createServer as createHttps } from 'node:https'
 import { consoleLogger, createApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { connectDb } from './db.ts'
-import { migrate } from './migrate.ts'
+import { assertMigrated, migrate } from './migrate.ts'
 import { purgeRateLimits } from './rateLimit.ts'
 import { purgeExpiredSessions } from './sessions.ts'
 
@@ -19,7 +19,18 @@ const db = await connectDb(config.DATABASE_URL, {
   poolMax: config.DB_POOL_MAX,
   onIdleError: (err) => log.error('Idle database connection dropped', err),
 })
-await migrate(db, log.info)
+if (process.argv.includes('--no-migrate') || config.MIGRATE_ON_START === false) {
+  try {
+    await assertMigrated(db)
+  } catch (err) {
+    console.error(`[api] ${(err as Error).message}`)
+    await db.close().catch(() => {})
+    process.exit(1)
+  }
+  log.info('Migrations are applied separately. Schema is up to date.')
+} else {
+  await migrate(db, log.info)
+}
 if (!config.isProduction) log.info('Seeding is manual: run `npm run db:seed` (needs DEV_SEED_PASSWORD) with the API stopped.')
 
 const app = createApp(db, config, { log })

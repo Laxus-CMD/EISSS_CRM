@@ -8,6 +8,32 @@ const DIR = path.join(import.meta.dirname, 'migrations')
 const LOCK = 727_101
 const NAME = /^\d{3}_[a-z0-9_]+\.sql$/
 
+async function migrationFiles(): Promise<string[]> {
+  return (await readdir(DIR)).filter((f) => NAME.test(f)).sort()
+}
+
+/**
+ * Migration files the database has not recorded yet. Read-only, so a runtime role with no schema
+ * rights can call it. A database that was never migrated reports every file.
+ */
+export async function pendingMigrations(db: Db): Promise<string[]> {
+  const files = await migrationFiles()
+  const { rows: found } = await db.query<{ t: string | null }>(`SELECT to_regclass('public.schema_migrations')::text AS t`)
+  if (!found[0]?.t) return files
+  const { rows } = await db.query<{ name: string }>('SELECT name FROM schema_migrations')
+  const done = new Set(rows.map((r) => r.name))
+  return files.filter((f) => !done.has(f))
+}
+
+/** Stops startup when the database is behind the code, instead of running DDL from the API. */
+export async function assertMigrated(db: Db): Promise<void> {
+  const pending = await pendingMigrations(db)
+  if (pending.length) {
+    const shown = pending.length > 3 ? `${pending.slice(0, 3).join(', ')} and ${pending.length - 3} more` : pending.join(', ')
+    throw new Error(`The database is behind the code: ${pending.length} migration(s) not applied (${shown}). Run the migrations as a separate step first.`)
+  }
+}
+
 /**
  * Applies migrations/NNN_name.sql in order, each in its own transaction, and
  * records them in schema_migrations. Safe to run on every start.
@@ -20,7 +46,7 @@ export async function migrate(db: Db, log: (msg: string) => void = () => {}): Pr
       applied_at timestamptz NOT NULL DEFAULT now()
     )`)
   })
-  const files = (await readdir(DIR)).filter((f) => NAME.test(f)).sort()
+  const files = await migrationFiles()
   const applied: string[] = []
   for (const file of files) {
     const sql = await readFile(path.join(DIR, file), 'utf8')

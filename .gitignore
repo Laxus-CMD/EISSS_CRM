@@ -30,3 +30,4 @@ backups
 
 # Downloaded boundary data for the territory map build
 scripts/geo/.cache
+.neon

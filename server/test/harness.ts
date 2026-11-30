@@ -5,6 +5,7 @@ import { createApp } from '../app.ts'
 import { loadConfig, type Config } from '../config.ts'
 import { connectDb, type Db } from '../db.ts'
 import { migrate } from '../migrate.ts'
+import { sameDatabase } from '../neonEnv.ts'
 import { hashPassword } from '../password.ts'
 
 export const ORIGIN = 'http://localhost:5173'
@@ -28,7 +29,13 @@ export async function startHarness(env: Record<string, string> = {}): Promise<Ha
   const config = loadConfig({ NODE_ENV: 'test', SCRYPT_N: String(2 ** 10), APP_ORIGIN: ORIGIN, ...env })
   const url = process.env.TEST_DATABASE_URL
   const db = await connectDb(url ?? 'memory://', { poolMax: 6 })
-  if (url) await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
+  if (url) {
+    // The next line wipes the database. Never let it be one the app or Neon scripts are aimed at.
+    for (const k of ['DATABASE_URL', 'DATABASE_URL_UNPOOLED']) {
+      if (sameDatabase(url, process.env[k])) throw new Error(`TEST_DATABASE_URL is the same database as ${k}. Refusing to drop its schema.`)
+    }
+    await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
+  }
   await migrate(db)
   const server: Server = createApp(db, config, { log: { info() {}, error() {} }, limits: { loginPerIp: 10_000, loginPerEmail: 10_000 } }).listen(0)
   await new Promise((r) => server.once('listening', r))

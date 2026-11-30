@@ -69,5 +69,5 @@ What PGlite alone cannot prove, and what the Postgres run adds (the skipped test
 
 1. Managed Postgres with daily snapshots and point-in-time recovery, plus independent encrypted dumps.
 2. A restore drill into staging, then sign in and check the audit log. A backup never restored is only a hope.
-3. A dedicated app role that owns nothing it does not need, with UPDATE and DELETE revoked on `audit_log`.
+3. A dedicated app role that owns nothing it does not need, with UPDATE and DELETE revoked on `audit_log`. `npm run neon:grant-runtime -- <role>` does this, see [neon.md](neon.md).
 4. `NODE_ENV=production`, `APP_ORIGIN`, `TRUST_PROXY`, TLS, and a real admin from `db:create-admin`. No `.test` users.
