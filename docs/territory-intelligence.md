@@ -25,3 +25,7 @@ The map is plain SVG with a CSS camera: three shapes need nothing heavier. MapLi
 3. **The company's territory definition**, especially the six provinces above.
 4. **Territory on records.** Territory-level pipeline, receivables and accounts need a territory on accounts (or a province or city), by migration, plus the same row scope as today: no total may cross what the person may read.
 5. **A reported attainment that does not match its rounded figures.** In the supplied slide one territory reports an attainment that its own rounded target and actual do not reproduce. The page shows the reported figure with a flag for checking; confirm that is how it should read. (The figures themselves are kept out of this repository.)
+
+## Status and resume point
+
+Committed as 82fc8eb. Open decisions 1 to 5 above are still open; none blocks the demo. Next: Sales Pursuits, phase A (see docs/sales-pursuits-plan.md), which will add territory and region assignment on accounts and the protected targets store that the real snapshot needs.
