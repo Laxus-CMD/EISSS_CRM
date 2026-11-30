@@ -6,7 +6,7 @@ import { canSeeTerritory, capabilities, ROLES, type Capabilities, type Role, typ
 import { dueGroup, DUE_GROUPS, type DueGroup } from '@shared/due'
 import type { Item } from '@/features/operations/api'
 import { filtersFromQuery } from '@/features/pursuits/filters'
-import { buildDemoPursuits, DEMO_RULES, demoPursuitDetail, demoRegions, demoThread } from './pursuits'
+import { buildDemoPursuits, DEMO_RULES, demoFeedItem, demoPursuitDetail, demoRegions, demoThread } from './pursuits'
 import { queryPursuits } from './pursuitQuery'
 import { DEMO_TERRITORY_SNAPSHOTS, demoTerritoryOverview } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
@@ -144,6 +144,20 @@ export function createHandler(demo: Demo = buildDemo()) {
       const limit = Math.min(Math.max(Number(q.get('limit') ?? 200) || 200, 1), 500)
       const offset = Math.max(Number(q.get('offset') ?? 0) || 0, 0)
       return ok(queryPursuits(data.items, filters, DEMO_RULES, demo.stages.filter((s) => !s.archivedAt), limit, offset))
+    }
+    if (path === '/pursuits/feed') {
+      if (caps.accountsRead === 'none') return denied
+      // The demo has no logged activity of its own: a customer's feed is its pursuits' thread.
+      const account = q.get('account')
+      const items = visibleDeals
+        .filter((d) => d.account.id === account && !d.archivedAt)
+        .flatMap((d) => (demoThread(demo, visibleDeals, d.id) ?? []).map((e) => demoFeedItem(e, { id: d.id, name: d.name })))
+      return ok({ feed: items.sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 50) })
+    }
+    if ((m = /^\/pursuits\/([0-9a-f-]{36})\/feed$/.exec(path))) {
+      if (caps.accountsRead === 'none') return denied
+      const thread = demoThread(demo, visibleDeals, m[1]!)
+      return thread ? ok({ feed: thread.map((e) => demoFeedItem(e, null)) }) : missing
     }
     if ((m = /^\/pursuits\/([0-9a-f-]{36})(\/thread)?$/.exec(path))) {
       if (caps.accountsRead === 'none') return denied

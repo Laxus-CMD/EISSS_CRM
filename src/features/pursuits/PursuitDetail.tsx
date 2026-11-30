@@ -4,9 +4,10 @@ import { useState, type FormEvent } from 'react'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Pill } from '@/components/ui/Chip'
 import { Dialog } from '@/components/ui/Dialog'
-import { Input, Select, Textarea } from '@/components/ui/Field'
+import { Input, Select } from '@/components/ui/Field'
 import { ErrorState, Loading } from '@/components/ui/States'
-import { DISCIPLINES, pursuitsApi, type Discipline, type StageTotal, type TerritoryRegions, type ThreadEntry } from '@/features/pursuits/api'
+import { DISCIPLINES, pursuitsApi, type Discipline, type StageTotal, type TerritoryRegions } from '@/features/pursuits/api'
+import { Feed } from '@/features/pursuits/Feed'
 import { linesTotal, lineFromDraft, ratingToShow, toDraft, type Draft } from '@/features/pursuits/lines'
 import { DISCIPLINE_LABEL, RATING_LABEL } from '@/features/pursuits/filters'
 import { Estimate, RatingPill } from '@/features/pursuits/parts'
@@ -16,33 +17,6 @@ import { routeHref } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
 import { useUiStore } from '@/store/useUiStore'
 
-function Thread({ entries }: { entries: ThreadEntry[] }) {
-  if (!entries.length) return <p className="text-[13px] text-muted">No updates yet. Post one to start the thread.</p>
-  return (
-    <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Activity thread">
-      {entries.map((e) =>
-        e.kind === 'stage_change' ? (
-          <li key={e.id} className="rounded-lg bg-fill/60 px-3 py-2 text-[12.5px] text-muted">
-            <span className="font-medium text-ink">{e.actor.name}</span> moved this from <b className="font-medium text-ink">{e.fromStage?.name}</b> to <b className="font-medium text-ink">{e.toStage?.name}</b>
-            <time className="num ml-2 text-faint" dateTime={e.createdAt}>
-              {new Date(e.createdAt).toLocaleString()}
-            </time>
-          </li>
-        ) : (
-          <li key={e.id} className="rounded-lg border border-line px-3 py-2">
-            <p className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="font-medium text-ink">{e.actor.name}</span>
-              <time className="num text-faint" dateTime={e.createdAt}>
-                {new Date(e.createdAt).toLocaleString()}
-              </time>
-            </p>
-            <p className="mt-1 text-[13px] whitespace-pre-wrap">{e.body}</p>
-          </li>
-        ),
-      )}
-    </ol>
-  )
-}
 
 /**
  * One pursuit: its facts, the stage it is in, line items, linked records and the conversation. The
@@ -68,7 +42,6 @@ export function PursuitDetail({
   const [busy, setBusy] = useState(false)
   const [drafts, setDrafts] = useState<Draft[] | null>(null)
   const [nextKey, setNextKey] = useState(1000)
-  const [post, setPost] = useState('')
 
   const d = data.state === 'ready' ? data.data : null
   const lines = drafts ?? (d ? d.lines.map(toDraft) : [])
@@ -84,7 +57,7 @@ export function PursuitDetail({
       onChanged()
       if (done) showToast({ message: done })
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save. Try again.')
+      setError(e instanceof ApiError ? (Object.values(e.fields)[0] ?? e.message) : 'Could not save. Try again.')
       data.reload()
     } finally {
       setBusy(false)
@@ -98,14 +71,6 @@ export function PursuitDetail({
     const bad = parsed.find((p) => !p.ok)
     if (bad && !bad.ok) return setError(bad.error)
     void run(() => pursuitsApi.saveLines(id, parsed.map((p) => (p.ok ? p.line : (null as never)))), 'Saved the line items.', true)
-  }
-  const submitPost = (e: FormEvent) => {
-    e.preventDefault()
-    if (!post.trim()) return
-    void run(async () => {
-      await pursuitsApi.post(id, post.trim())
-      setPost('')
-    })
   }
   const changeRegion = (regionId: string) => {
     if (!d) return
@@ -311,19 +276,7 @@ export function PursuitDetail({
 
           <section aria-label="Activity">
             <h3 className="mb-2 text-[13px] font-medium">Activity</h3>
-            <Thread entries={d.thread} />
-            {d.deal.canEdit && !d.deal.archivedAt ? (
-              <form onSubmit={submitPost} className="mt-3 flex flex-col gap-2" aria-label="Post an update">
-                <Textarea aria-label="Update" value={post} onChange={(e) => setPost(e.target.value)} placeholder="Post an update for the team" className="min-h-20" maxLength={4000} />
-                <div className="flex justify-end">
-                  <Button type="submit" variant="primary" disabled={busy || !post.trim()}>
-                    Post update
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <p className="mt-3 text-xs text-faint">You can read this thread. Only people who edit this customer can post.</p>
-            )}
+            <Feed key={d.deal.version} pursuitId={id} canPost={d.deal.canEdit && !d.deal.archivedAt} archived={Boolean(d.deal.archivedAt)} onChanged={onChanged} />
           </section>
         </div>
       ) : null}

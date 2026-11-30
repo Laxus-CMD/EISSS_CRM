@@ -168,9 +168,13 @@ export const crmApi = {
       version: number
       account: { mode: 'new'; name: string; isCustomer: boolean; isSupplier: boolean } | { mode: 'existing'; accountId: string }
       createContact: boolean
+      contactId?: string | null
+      regionId?: string | null
+      /** One per attempt: a retry of the same attempt gets the first answer instead of a second record. */
+      requestId?: string
       deal: { name: string; stageId: string; amountMinor: number | null; expectedCloseOn: string | null } | null
     },
-  ) => post<{ lead: Lead; accountId: string; contactId: string | null; dealId: string | null }>(`/leads/${id}/convert`, body),
+  ) => post<{ lead: Lead; accountId: string; contactId: string | null; dealId: string | null; replayed: boolean }>(`/leads/${id}/convert`, body),
 
   activities: (f: { lead?: string; account?: string; deal?: string; mine?: boolean; open?: boolean }) =>
     get<{ activities: Activity[]; total: number }>(`/activities${qs({ ...f, mine: f.mine ? 'true' : undefined, open: f.open ? 'true' : undefined })}`),

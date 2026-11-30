@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/app/App'
-import type { PursuitDetail, PursuitList, PursuitRow, StageTotal } from '@/features/pursuits/api'
+import type { FeedItem, PursuitDetail, PursuitList, PursuitRow, StageTotal } from '@/features/pursuits/api'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useSaveStore } from '@/store/useSaveStore'
 import { fakeApi, meFor } from '@/test/fakeApi'
@@ -59,6 +59,11 @@ const DETAIL: PursuitDetail = {
     { id: 't2', kind: 'post', body: 'Sent the budgetary quote.', actor: { id: 'u1', name: 'Rep One' }, fromStage: null, toStage: null, createdAt: '2026-11-03T01:00:00Z' },
   ],
 }
+const FEED: FeedItem[] = [
+  { id: 't1', type: 'stage_change', origin: 'pursuit', at: '2026-11-02T01:00:00Z', actor: { id: 'u1', name: 'Rep One' }, body: null, subject: null, fromStage: { id: ST_LEAD, name: 'Sales Lead' }, toStage: { id: ST_RFQ, name: 'RFQ' }, task: null, pursuit: null },
+  { id: 't2', type: 'message', origin: 'pursuit', at: '2026-11-03T01:00:00Z', actor: { id: 'u1', name: 'Rep One' }, body: 'Sent the budgetary quote.', subject: null, fromStage: null, toStage: null, task: null, pursuit: null },
+  { id: 'a1', type: 'task', origin: 'pursuit', at: '2026-11-04T01:00:00Z', actor: { id: 'u1', name: 'Rep One' }, body: null, subject: 'Call about the site visit', fromStage: null, toStage: null, task: { owner: { id: 'u1', name: 'Rep One' }, dueOn: '2026-12-05', doneAt: null, canComplete: true, version: 2 }, pursuit: null },
+]
 const REGIONS = { territories: [{ id: 'TL2', name: 'Visayas', provisional: true, regions: [{ id: REGION, code: 'VII', name: 'Central Visayas', provisional: true }] }] }
 const overview = { json: { generatedAt: '2026-11-28T01:00:00.000Z', counts: {}, actions: [] } }
 
@@ -76,6 +81,7 @@ const api = (roles: Parameters<typeof meFor>[0] = ['sales_rep'], extra: Record<s
     'GET /overview': () => overview,
     'GET /pursuits': () => ({ json: LIST }),
     'GET /pursuits/:id': () => ({ json: DETAIL }),
+    'GET /pursuits/:id/feed': () => ({ json: { feed: FEED } }),
     'GET /regions': () => ({ json: REGIONS }),
     'GET /accounts': () => ({ json: { accounts: [{ id: 'a1', name: 'Alder Works' }], total: 1 } }),
     'GET /stages': () => ({ json: { stages: [] } }),
@@ -168,9 +174,12 @@ describe('Sales Pursuits', () => {
     expect(window.location.hash).toContain(ID1)
     expect(within(dialog).getByRole('link', { name: 'Alder Works' })).toBeInTheDocument()
     expect(within(dialog).getByText(/TL2 Visayas/)).toBeInTheDocument()
-    const thread = await within(dialog).findByRole('list', { name: 'Activity thread' })
+    const thread = await within(dialog).findByRole('list', { name: 'Activity feed' })
     expect(thread).toHaveTextContent('Rep One moved this from Sales Lead to RFQ')
     expect(thread).toHaveTextContent('Sent the budgetary quote.')
+    expect(thread).toHaveTextContent('Call about the site visit')
+    expect(thread).toHaveTextContent('Owner Rep One')
+    expect(thread).toHaveTextContent('Open')
     expect(within(dialog).getByLabelText('Line 1 description')).toHaveValue('Controls')
   })
 
@@ -180,18 +189,55 @@ describe('Sales Pursuits', () => {
     const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
     await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.type(await within(dialog).findByLabelText('Update'), 'Site visit booked')
+    await userEvent.type(await within(dialog).findByLabelText('Message'), 'Site visit booked')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Post update' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === `/pursuits/${ID1}/thread`)?.body).toEqual({ body: 'Site visit booked' }))
   })
 
-  it('moves a pursuit to another stage through the deal, so the database logs it', async () => {
-    const { calls } = api(['sales_rep'], { 'PATCH /deals/:id': () => ({ json: { deal: { version: 2 } } }) })
+  it('moves a pursuit to another stage through the one move route, so the database logs it', async () => {
+    const { calls } = api(['sales_rep'], { 'POST /pursuits/:id/move': () => ({ json: { deal: { version: 2 } } }) })
     render(<App />)
     const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
     await userEvent.selectOptions(within(lead).getByLabelText('Move Alpha to stage'), ST_RFQ)
-    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.path).toBe(`/deals/${ID1}`))
-    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, stageId: ST_RFQ })
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.path).toBe(`/pursuits/${ID1}/move`))
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 1, toStageId: ST_RFQ })
+  })
+
+  it('moves a pursuit when its card is dropped on another stage, through the same route', async () => {
+    const { calls } = api(['sales_rep'], { 'POST /pursuits/:id/move': () => ({ json: { deal: { version: 2 } } }) })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    const card = within(lead).getByRole('button', { name: /Alpha/ }).closest('li')!
+    const data: Record<string, string> = {}
+    const dataTransfer = { setData: (k: string, v: string) => (data[k] = v), getData: (k: string) => data[k] ?? '', effectAllowed: '' }
+    fireEvent.dragStart(card, { dataTransfer })
+    fireEvent.dragOver(screen.getByRole('region', { name: 'RFQ stage' }), { dataTransfer })
+    fireEvent.drop(screen.getByRole('region', { name: 'RFQ stage' }), { dataTransfer })
+    await waitFor(() => expect(calls.find((c) => c.path === `/pursuits/${ID1}/move`)?.body).toEqual({ version: 1, toStageId: ST_RFQ }))
+  })
+
+  it('leaves the card where it was and says what to fix when a move is refused', async () => {
+    api(['sales_rep'], { 'POST /pursuits/:id/move': () => ({ status: 422, json: { error: 'This move is not allowed.', fields: { stageId: 'Link a sales order with a customer PO number and date to this pursuit before moving it to PO.' } } }) })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.selectOptions(within(lead).getByLabelText('Move Alpha to stage'), ST_RFQ)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Alpha stays in Sales Lead.')
+    expect(alert).toHaveTextContent('Link a sales order with a customer PO number')
+    expect(within(screen.getByRole('region', { name: 'Sales Lead stage' })).getByRole('button', { name: /Alpha/ })).toBeInTheDocument()
+  })
+
+  it('logs a follow-up task from the feed, with a due date', async () => {
+    const { calls } = api(['sales_rep'], { 'POST /pursuits/:id/activities': () => ({ status: 201, json: { activity: { id: 'a2' } } }) })
+    render(<App />)
+    const lead = await screen.findByRole('region', { name: 'Sales Lead stage' })
+    await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.selectOptions(await within(dialog).findByLabelText('What to add'), 'task')
+    await userEvent.type(within(dialog).getByLabelText('Subject'), 'Send the drawings')
+    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2026-12-10' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add follow-up' }))
+    await waitFor(() => expect(calls.find((c) => c.path === `/pursuits/${ID1}/activities`)?.body).toEqual({ kind: 'task', subject: 'Send the drawings', notes: null, dueOn: '2026-12-10' }))
   })
 
   it('offers no move, post or edit to someone who may only read the pursuit', async () => {
@@ -201,10 +247,10 @@ describe('Sales Pursuits', () => {
     expect(within(lead).queryByLabelText('Move Alpha to stage')).not.toBeInTheDocument()
     await userEvent.click(within(lead).getByRole('button', { name: /Alpha/ }))
     const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByRole('list', { name: 'Activity thread' })
+    await within(dialog).findByRole('list', { name: 'Activity feed' })
     expect(within(dialog).queryByRole('button', { name: 'Post update' })).not.toBeInTheDocument()
     expect(within(dialog).queryByLabelText('Stage')).not.toBeInTheDocument()
-    expect(within(dialog).getByText(/Only people who edit this customer can post/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Only people who edit this customer can add to it/)).toBeInTheDocument()
   })
 
   it('says nothing matches, with a way out, and shows an error instead of an empty board when loading fails', async () => {

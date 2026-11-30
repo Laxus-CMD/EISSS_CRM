@@ -17,7 +17,6 @@ import { navigate, type Route } from '@/lib/route'
 import { useCaps } from '@/store/useAuthStore'
 import { useDebounced } from '@/lib/useDebounced'
 import { useLoad } from '@/lib/useLoad'
-import { useSaveStore } from '@/store/useSaveStore'
 import { useUiStore } from '@/store/useUiStore'
 
 /**
@@ -63,20 +62,33 @@ export default function PursuitsPage({ route }: { route: Route }) {
   const stages = useLoad(() => crmApi.stages(), 'stages')
   const [adding, setAdding] = useState(false)
   const [thisYear] = useState(() => new Date().getFullYear())
-  const track = useSaveStore((s) => s.track)
   const showToast = useUiStore((s) => s.showToast)
 
   const data = list.state === 'error' ? null : shown
   const dateLabel = BASIS_LABEL[data?.dateBasis ?? filters.basis]
   const canAdd = caps?.accountsWrite !== 'none'
 
+  const [moveError, setMoveError] = useState<string | null>(null)
+  // Pursuits with a move on its way. A second move would carry the old version and be refused for a reason that is not true.
+  const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
   const move = async (row: PursuitRow, stageId: string) => {
-    if (stageId === row.stage.id) return
+    if (stageId === row.stage.id || moving.has(row.id)) return
+    setMoveError(null)
+    setMoving((m) => new Set(m).add(row.id))
     try {
-      await track(`deal:${row.id}`, `Move ${row.name}`, () => pursuitsApi.moveStage(row.id, row.version, stageId))
+      // Not tracked as a save: a refused move is not an unsaved edit, the card never changed.
+      await pursuitsApi.moveStage(row.id, row.version, stageId)
       showToast({ message: `Moved ${row.name}. The move is in its thread.` })
     } catch (err) {
-      showToast({ message: `Not moved: ${err instanceof ApiError ? err.message : 'unknown error'}` })
+      // A refusal leaves the pursuit in its stage. Say why, and what to do, where it will be seen.
+      const why = err instanceof ApiError ? (err.status === 409 ? 'Someone else changed it first. The board has been refreshed: try again.' : (err.fields.stageId ?? err.message)) : 'Something went wrong.'
+      setMoveError(`${row.name} stays in ${row.stage.name}. ${why}`)
+    } finally {
+      setMoving((m) => {
+        const n = new Set(m)
+        n.delete(row.id)
+        return n
+      })
     }
     list.reload()
   }
@@ -139,8 +151,16 @@ export default function PursuitsPage({ route }: { route: Route }) {
                 {data.total} {data.total === 1 ? 'pursuit' : 'pursuits'}.{refreshing ? ' Updating…' : ''}{filters.stage.length ? ' Stage totals follow every filter except Stage.' : ''}
               </p>
             )}
+            {moveError ? (
+              <p role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-xl bg-bad/10 px-3.5 py-2.5 text-[13px] text-bad">
+                <span>{moveError}</span>
+                <button type="button" className="cursor-pointer underline" onClick={() => setMoveError(null)}>
+                  Dismiss
+                </button>
+              </p>
+            ) : null}
             {view === 'board' ? (
-              <PursuitBoard rows={data.pursuits} stages={data.stages} onOpen={open} onMove={(r, s) => void move(r, s)} dateLabel={dateLabel} stageFilter={filters.stage} />
+              <PursuitBoard rows={data.pursuits} stages={data.stages} onOpen={open} onMove={(r, s) => void move(r, s)} moving={moving} dateLabel={dateLabel} stageFilter={filters.stage} />
             ) : (
               <PursuitTable rows={data.pursuits} group={filters.group} onOpen={open} dateLabel={dateLabel} />
             )}

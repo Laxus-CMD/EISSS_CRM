@@ -1,6 +1,6 @@
 import { rateMargin, rateTier } from '@shared/pursuitRatings'
 import type { Deal } from '@/features/crm/api'
-import type { PursuitDetail, PursuitLine, TerritoryRegions, ThreadEntry } from '@/features/pursuits/api'
+import type { FeedItem, PursuitDetail, PursuitLine, TerritoryRegions, ThreadEntry } from '@/features/pursuits/api'
 import type { Demo } from './data'
 import type { DemoPursuit, DemoRules } from './pursuitQuery'
 
@@ -159,4 +159,21 @@ export function demoPursuitDetail(demo: Demo, data: DemoPursuitData, deals: Deal
 export const demoThread = (demo: Demo, deals: DealRow[], id: string): ThreadEntry[] | null => {
   const i = deals.findIndex((d) => d.id === id)
   return i < 0 ? null : threadFor(demo, deals[i]!, i)
+}
+
+/** A demo thread entry as a feed item. The demo logs no calls or tasks of its own. */
+export function demoFeedItem(e: ThreadEntry, pursuit: { id: string; name: string } | null): FeedItem {
+  return {
+    id: e.id,
+    type: e.kind === 'post' ? 'message' : e.kind,
+    origin: 'pursuit',
+    at: e.createdAt,
+    actor: e.actor,
+    body: e.body,
+    subject: null,
+    fromStage: e.fromStage,
+    toStage: e.toStage,
+    task: null,
+    pursuit,
+  }
 }

@@ -59,6 +59,21 @@ export interface ThreadEntry {
   createdAt: string
 }
 
+export type FeedType = 'message' | 'stage_change' | 'system' | 'call' | 'email' | 'meeting' | 'note' | 'task'
+export interface FeedItem {
+  id: string
+  type: FeedType
+  origin: 'pursuit' | 'lead'
+  at: string
+  actor: { id: string; name: string } | null
+  body: string | null
+  subject: string | null
+  fromStage: { id: string; name: string } | null
+  toStage: { id: string; name: string } | null
+  task: { owner: { id: string; name: string }; dueOn: string; doneAt: string | null; canComplete: boolean; version: number } | null
+  pursuit: { id: string; name: string } | null
+}
+
 export interface PursuitLine {
   id: string
   lineNo: number
@@ -138,6 +153,11 @@ export const pursuitsApi = {
   setRegion: (accountId: string, version: number, regionId: string | null) => put<{ account: { id: string; version: number } }>(`/accounts/${accountId}/region`, { version, regionId }),
   account: (accountId: string) => get<{ account: { id: string; version: number } }>(`/accounts/${accountId}`),
   /** A stage move is a deal update. The database then logs it in the thread. */
-  moveStage: (dealId: string, version: number, stageId: string) => patch<{ deal: { version: number } }>(`/deals/${dealId}`, { version, stageId }),
+  /** Both the board's drag and the Move to control come here. A refusal is a 422 whose `fields.stageId` says what to fix. */
+  moveStage: (dealId: string, version: number, stageId: string) => post<{ deal: { version: number } }>(`/pursuits/${dealId}/move`, { toStageId: stageId, version }),
+  feed: (id: string) => get<{ feed: FeedItem[] }>(`/pursuits/${id}/feed`),
+  customerFeed: (accountId: string) => get<{ feed: FeedItem[] }>(`/pursuits/feed?account=${accountId}`),
+  log: (id: string, body: { kind: 'call' | 'email' | 'meeting' | 'note' | 'task'; subject: string; notes: string | null; dueOn: string | null }) => post<{ activity: { id: string } }>(`/pursuits/${id}/activities`, body),
+  markDone: (activityId: string, version: number) => post<{ activity: { id: string } }>(`/activities/${activityId}/done`, { version }),
   setWinnability: (dealId: string, version: number, winnability: 'high' | 'medium' | 'low' | null) => patch<{ deal: { version: number } }>(`/deals/${dealId}`, { version, winnability }),
 }

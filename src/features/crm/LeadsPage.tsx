@@ -214,10 +214,10 @@ function LeadPage({ id }: { id: string }) {
         <ConvertDialog
           lead={l}
           onClose={() => setConverting(false)}
-          onDone={(accountId) => {
+          onDone={(accountId, dealId) => {
             setConverting(false)
             showToast({ message: `Converted ${l.fullName}.` })
-            navigate({ page: 'accounts', id: accountId })
+            navigate(dealId ? { page: 'pursuits', id: dealId } : { page: 'accounts', id: accountId })
           }}
         />
       ) : null}
