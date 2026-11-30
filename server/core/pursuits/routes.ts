@@ -3,9 +3,10 @@ import { z } from 'zod'
 import type { Config } from '../../config.ts'
 import type { Db } from '../../db.ts'
 import { actorOf, forbidden, parse } from '../../http.ts'
-import { amountMinor, likePattern, line, uuid } from '../../validation.ts'
+import { amountMinor, isoDate, likePattern, line, uuid } from '../../validation.ts'
 import { idOf } from '../accounts/routes.ts'
 import { updateDeal } from '../deals/service.ts'
+import { customerPursuitFeed, logOnPursuit, pursuitFeed } from './feed.ts'
 import { DISCIPLINES, getPursuit, listPursuits, listThread, loadRules, postThread, pursuitStageTotals, replaceLines, type PursuitFilter } from './service.ts'
 import { listTerritories } from './regions.ts'
 
@@ -89,6 +90,12 @@ export function pursuitRoutes(db: Db, config: Config): Router {
     res.json({ ...rows, stages })
   })
 
+  // A customer's recent pursuit activity. Registered before '/:id' so 'feed' is not read as an id.
+  router.get('/feed', async (req, res) => {
+    const { account } = parse(z.object({ account: z.uuid() }), req.query)
+    res.json({ feed: await customerPursuitFeed(db, actorOf(req), account) })
+  })
+
   router.get('/:id', async (req, res) => {
     res.json(await getPursuit(db, actorOf(req), idOf(req.params.id, 'pursuit')))
   })
@@ -109,6 +116,17 @@ export function pursuitRoutes(db: Db, config: Config): Router {
 
   router.get('/:id/thread', async (req, res) => {
     res.json({ thread: await listThread(db, actorOf(req), idOf(req.params.id, 'pursuit')) })
+  })
+
+  router.get('/:id/feed', async (req, res) => {
+    res.json({ feed: await pursuitFeed(db, actorOf(req), idOf(req.params.id, 'pursuit')) })
+  })
+
+  // Logs a call, meeting, email, note or follow-up task on the pursuit. The account comes from the pursuit.
+  router.post('/:id/activities', async (req, res) => {
+    const id = idOf(req.params.id, 'pursuit')
+    const b = parse(z.strictObject({ kind: z.enum(['call', 'email', 'meeting', 'note', 'task']), subject: line(200, 'Subject').min(1, 'Add a subject.'), notes: z.string().trim().max(4000).nullable().default(null), dueOn: isoDate.nullable().default(null), assignedTo: z.uuid().optional() }), req.body)
+    res.status(201).json({ activity: await db.tx((t) => logOnPursuit(t, actorOf(req), id, b, req.ip)) })
   })
 
   router.post('/:id/thread', async (req, res) => {

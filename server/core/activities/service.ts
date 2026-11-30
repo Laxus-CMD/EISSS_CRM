@@ -29,6 +29,8 @@ export interface ActivityRecord {
   deal: { id: string; name: string } | null
   dueOn: string | null
   assignedTo: { id: string; name: string }
+  /** Who logged it. Null only for a record whose author was never kept. */
+  createdBy: { id: string; name: string } | null
   doneAt: string | null
   isSample: boolean
   version: number
@@ -54,6 +56,8 @@ interface Row {
   due_on: string | null
   assigned_to: string
   assignee_name: string
+  created_by: string | null
+  creator_name: string | null
   done_at: Date | null
   is_sample: boolean
   version: number
@@ -76,6 +80,7 @@ const toRecord = (r: Row): ActivityRecord => ({
   deal: ref(r.deal_id, r.deal_name),
   dueOn: r.due_on,
   assignedTo: { id: r.assigned_to, name: r.assignee_name },
+  createdBy: ref(r.created_by, r.creator_name),
   doneAt: r.done_at ? new Date(r.done_at).toISOString() : null,
   isSample: r.is_sample,
   version: r.version,
@@ -101,14 +106,15 @@ const FROM = `FROM activities x
 const select = (actor: Actor, p: Params) => `
   SELECT x.id, x.kind, x.subject, x.notes, x.lead_id, l.full_name AS lead_name, x.account_id, a.name AS account_name,
          c.id AS contact_id, c.full_name AS contact_name, d.id AS deal_id, d.name AS deal_name,
-         to_char(x.due_on, 'YYYY-MM-DD') AS due_on, x.assigned_to, u.name AS assignee_name, x.done_at,
+         to_char(x.due_on, 'YYYY-MM-DD') AS due_on, x.assigned_to, u.name AS assignee_name, x.created_by, cu.name AS creator_name, x.done_at,
          x.is_sample, x.version, x.archived_at, x.created_at,
          ${editable(actor, p)} AS can_edit,
          x.assigned_to = ${p.add(actor.userId)} AS can_complete
     ${FROM}
     LEFT JOIN contacts c ON c.id = x.contact_id AND c.account_id = x.account_id
     LEFT JOIN deals d ON d.id = x.deal_id AND d.account_id = x.account_id
-    JOIN users u ON u.id = x.assigned_to`
+    JOIN users u ON u.id = x.assigned_to
+    LEFT JOIN users cu ON cu.id = x.created_by`
 
 export interface ActivityFilter {
   leadId?: string
