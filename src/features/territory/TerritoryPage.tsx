@@ -11,6 +11,7 @@ import { Pill } from '@/components/ui/Chip'
 import { Button } from '@/components/ui/Button'
 import { LivePanel } from '@/features/territory/LivePanel'
 import { currentPeriod, overviewApi, PERIODS, type Period } from '@/features/territory/live'
+import TerritoryDashboard from '@/features/territory/TerritoryDashboard'
 import { TerritoryMap } from '@/features/territory/TerritoryMap'
 import { TerritoryPanel } from '@/features/territory/TerritoryPanel'
 import {
@@ -31,6 +32,8 @@ import { ApiError, get } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { navigate, type Route } from '@/lib/route'
 import { useLoad } from '@/lib/useLoad'
+import { useAuthStore } from '@/store/useAuthStore'
+import { canSeeTerritory } from '@shared/access'
 
 /** What the page reads: the snapshots, or the fact that none are connected. A 404 means not connected, never "zero sales". */
 type Loaded = { connected: true; snapshots: Snapshot[] } | { connected: false; snapshots: Snapshot[] }
@@ -166,12 +169,23 @@ function Comparison({ view, selection, onSelect }: { view: TerritoryView; select
  * Figures come from a historical reporting snapshot, say so, and are never presented as live CRM sales.
  */
 export default function TerritoryPage({ route }: { route: Route }) {
-  const { selection, known } = selectionFromSlug(route.tab)
+  const { selection } = selectionFromSlug(route.tab)
+  // A territory's address opens its dashboard; the map and the rollup are on the landing page.
+  return selection === 'all' ? <Landing route={route} /> : <TerritoryDashboard key={selection} id={selection} route={route} />
+}
+
+function Landing({ route }: { route: Route }) {
+  const { known } = selectionFromSlug(route.tab)
+  const selection: Selection = 'all'
+  const caps = useAuthStore((s) => s.me?.caps)
+  const historical = caps ? canSeeTerritory(caps) : false
+  const visited = useTerritoryStore((s) => s.visited)
   const metric = useTerritoryStore((s) => s.metric)
   const periodId = useTerritoryStore((s) => s.periodId)
   const layers = useTerritoryStore((s) => s.layers)
   const { setMetric, setPeriod, toggleLayer } = useTerritoryStore.getState()
-  const data = useLoad(load, 'territory-snapshot')
+  // The historical snapshot is for company-wide reporting roles only. Others get the live rollup of their own scope.
+  const data = useLoad(() => (historical ? load() : Promise.resolve<Loaded>({ connected: false, snapshots: [] })), `territory-snapshot-${historical}`)
   const loaded = data.state === 'ready' ? data.data : null
   const snapshot = loaded?.snapshots.find((s) => s.id === periodId) ?? loaded?.snapshots[0] ?? null
 
@@ -180,6 +194,7 @@ export default function TerritoryPage({ route }: { route: Route }) {
   const [period, setPeriod2] = useState<Period>(start.period)
   const live = useLoad(() => overviewApi.get(year, period), `territory-live-${year}-${period}`)
 
+  // Choosing a territory, on the map or in the controls, opens its dashboard.
   const select = (s: Selection) => navigate({ page: 'territory', tab: slugOf(s) })
   const view = useMemo(() => (snapshot ? deriveView(snapshot, selection, metric) : null), [snapshot, selection, metric])
   const scale = useMemo(() => makeScale(metric, view ? Object.values(view.values) : []), [metric, view])
@@ -187,8 +202,8 @@ export default function TerritoryPage({ route }: { route: Route }) {
   return (
     <>
       <PageHeader
-        title="Territory Intelligence"
-        subtitle="Sales territories across the Philippines. Choose a territory on the map, or from the controls."
+        title="Territories"
+        subtitle="Sales territories across the Philippines. Choose a territory on the map, or from the controls, to open its dashboard."
         actions={
           <Button size="sm" onClick={() => select('all')} disabled={selection === 'all'}>
             <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -282,7 +297,7 @@ export default function TerritoryPage({ route }: { route: Route }) {
       <div className="flex flex-col gap-4">
         <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <Card className="p-3 sm:p-4" aria-label="Philippine territory map">
-            <TerritoryMap view={view} selection={selection} onSelect={select} scale={scale} layersOn={layers} onToggleLayer={toggleLayer} />
+            <TerritoryMap view={view} selection={selection} onSelect={select} scale={scale} layersOn={layers} onToggleLayer={toggleLayer} marked={visited} />
           </Card>
           {view ? (
             <TerritoryPanel view={view} selection={selection} onSelect={select} />

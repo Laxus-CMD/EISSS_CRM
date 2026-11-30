@@ -1,5 +1,5 @@
 import type { SnapshotResponse } from '@/features/territory/model'
-import type { TerritoryOverview } from '@/features/territory/live'
+import type { FollowUpItem, TerritoryOverview } from '@/features/territory/live'
 
 /**
  * The demo's territory snapshot. Every figure here is invented for the demo. None is a company
@@ -78,4 +78,25 @@ export function demoTerritoryOverview(year: number, period: string, company: boo
       progress: company ? { pct: (booked / companyTarget) * 100, remainingMinor: Math.max(companyTarget - booked, 0), overMinor: Math.max(booked - companyTarget, 0), categoryPct: { product_project: null, services: null, trading: null } } : null,
     },
   }
+}
+
+const DEMO_TERRITORIES = [
+  { id: 'TL1', name: 'Luzon', provisional: true },
+  { id: 'TL2', name: 'Visayas', provisional: true },
+  { id: 'TL3', name: 'Mindanao', provisional: true },
+]
+/** Company-wide readers open all three. Anyone else, in the demo, only Visayas (invented). */
+export const demoTerritoryAccess = (company: boolean) => (company ? DEMO_TERRITORIES : DEMO_TERRITORIES.filter((t) => t.id === 'TL2'))
+
+/** Invented follow-ups, so the dashboard's list shows in the demo. The pursuits are the demo's own ids when given. */
+export function demoFollowUps(territory: string, today: string, pursuit: { id: string; name: string } | null): { items: FollowUpItem[]; total: number } {
+  const day = (n: number) => new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)) + n)).toISOString().slice(0, 10)
+  const owner = { id: 'demo-owner', name: 'Demo Rep' }
+  const account = { id: 'demo-account', name: `Demo customer in ${territory}` }
+  const items: FollowUpItem[] = [
+    { id: `${territory}-1`, subject: 'Chase the budgetary quote', dueOn: day(-2), group: 'overdue', owner, account, pursuit },
+    { id: `${territory}-2`, subject: 'Site visit', dueOn: day(0), group: 'today', owner, account, pursuit: null },
+    { id: `${territory}-3`, subject: 'Send revised scope', dueOn: day(4), group: 'upcoming', owner, account, pursuit },
+  ]
+  return { items, total: items.length }
 }

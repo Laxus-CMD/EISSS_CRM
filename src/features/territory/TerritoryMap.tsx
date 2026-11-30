@@ -46,6 +46,7 @@ export function TerritoryMap({
   scale,
   layersOn,
   onToggleLayer,
+  marked = null,
 }: {
   view: TerritoryView | null
   selection: Selection
@@ -53,6 +54,8 @@ export function TerritoryMap({
   scale: ColourScale
   layersOn: string[]
   onToggleLayer: (id: string) => void
+  /** The territory whose dashboard was last open: outlined as selected without zooming or dimming the others. */
+  marked?: TerritoryId | null
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<Tip | null>(null)
@@ -164,7 +167,7 @@ export function TerritoryMap({
           <g className={cn('map-camera', dragging && 'map-camera-still')} style={{ transform }}>
             {TERRITORY_IDS.map((id) => {
               const row = rows.get(id)
-              const selected = selection === id
+              const selected = selection === id || marked === id
               const dim = selection !== 'all' && !selected
               const label = `${id}, ${territoryName(id)}${row?.present ? `: actual ${fmtM(row.actualM)} of ${fmtM(row.targetM)} target, ${attainmentLine(row)}` : ': no figures connected'}`
               return (

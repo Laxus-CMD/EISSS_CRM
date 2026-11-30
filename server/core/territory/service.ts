@@ -376,3 +376,92 @@ export async function deleteTarget(t: Queryable, actor: Actor, id: string, ip?: 
   if (!rows[0]) throw new HttpError(404, 'That target does not exist.')
   await audit(t, { action: 'target.removed', actorId: actor.userId, targetType: 'quota_target', targetId: id, changes: {}, ip })
 }
+
+// ---- territory access and follow-up lists (one dashboard per territory)
+
+export interface TerritoryRef {
+  id: string
+  name: string
+  provisional: boolean
+}
+
+/**
+ * The territories this person may open a dashboard for. A company-wide reader (territoryRead over
+ * every account) may open all of them. Anyone else may open a territory only where they can read at
+ * least one account with a region (customers and suppliers alike, as every figure here counts), so a dashboard never exists for a place they have no account in. The
+ * dashboard's own figures are then still limited to the customers they can read.
+ */
+export async function accessibleTerritories(t: Queryable, actor: Actor): Promise<TerritoryRef[]> {
+  if (canSeeTerritory(actor.caps)) {
+    const { rows } = await t.query<TerritoryRef>('SELECT id, name, provisional FROM territories ORDER BY position')
+    return rows
+  }
+  if (actor.caps.accountsRead === 'none') return []
+  const p = new Params()
+  const { rows } = await t.query<TerritoryRef>(
+    `SELECT tr.id, tr.name, tr.provisional
+       FROM territories tr
+      WHERE EXISTS (SELECT 1 FROM accounts a JOIN regions r ON r.id = a.region_id
+                     WHERE r.territory_id = tr.id AND a.archived_at IS NULL AND ${accountsVisible(actor, p)})
+      ORDER BY tr.position`,
+    p.values,
+  )
+  return rows
+}
+
+/** Throws a plain refusal (no hint whether the territory exists) unless the person may open this territory. */
+export async function assertTerritoryAccess(t: Queryable, actor: Actor, territoryId: string): Promise<void> {
+  if (!(await accessibleTerritories(t, actor)).some((x) => x.id === territoryId)) throw new HttpError(403, 'You do not have access to this territory.')
+}
+
+export interface FollowUpItem {
+  id: string
+  subject: string
+  dueOn: string
+  group: 'overdue' | 'today' | 'upcoming'
+  owner: { id: string; name: string }
+  account: { id: string; name: string }
+  /** The pursuit it belongs to, when it has one. */
+  pursuit: { id: string; name: string } | null
+}
+
+/**
+ * Open follow-ups in a territory that are overdue, due today, or due in the next six days, oldest
+ * first. The same definition as the dashboard counts: customers' follow-ups, never done, archived
+ * or sample, on customers the person can read.
+ */
+export async function territoryFollowUps(t: Queryable, actor: Actor, territoryId: string, today: string, limit = 25): Promise<{ items: FollowUpItem[]; total: number }> {
+  await assertTerritoryAccess(t, actor, territoryId)
+  const p = new Params()
+  const day = p.add(today)
+  const terr = p.add(territoryId)
+  const where = `${accountsVisible(actor, p)} AND r.territory_id = ${terr} AND ac.done_at IS NULL AND ac.archived_at IS NULL AND ac.due_on IS NOT NULL
+        AND a.archived_at IS NULL AND NOT ac.is_sample AND ac.due_on <= ${day}::date + 6`
+  const { rows } = await t.query<{ id: string; subject: string; due_on: string; "group": FollowUpItem['group']; owner_id: string; owner_name: string; account_id: string; account_name: string; deal_id: string | null; deal_name: string | null; total: number }>(
+    `SELECT ac.id, ac.subject, to_char(ac.due_on, 'YYYY-MM-DD') AS due_on,
+            CASE WHEN ac.due_on < ${day}::date THEN 'overdue' WHEN ac.due_on = ${day}::date THEN 'today' ELSE 'upcoming' END AS "group",
+            u.id AS owner_id, u.name AS owner_name, a.id AS account_id, a.name AS account_name, d.id AS deal_id, d.name AS deal_name,
+            count(*) OVER ()::int AS total
+       FROM activities ac
+       JOIN accounts a ON a.id = ac.account_id
+       JOIN regions r ON r.id = a.region_id
+       JOIN users u ON u.id = ac.assigned_to
+       LEFT JOIN deals d ON d.id = ac.deal_id AND d.account_id = ac.account_id AND d.archived_at IS NULL
+      WHERE ${where}
+      ORDER BY ac.due_on, ac.id
+      LIMIT ${p.add(limit)}`,
+    p.values,
+  )
+  return {
+    total: rows[0]?.total ?? 0,
+    items: rows.map((r) => ({
+      id: r.id,
+      subject: r.subject,
+      dueOn: r.due_on,
+      group: r.group,
+      owner: { id: r.owner_id, name: r.owner_name },
+      account: { id: r.account_id, name: r.account_name },
+      pursuit: r.deal_id ? { id: r.deal_id, name: r.deal_name! } : null,
+    })),
+  }
+}

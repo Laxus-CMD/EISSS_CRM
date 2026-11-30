@@ -7,7 +7,7 @@ import type { Db } from '../../db.ts'
 import { actorOf, forbidden, parse } from '../../http.ts'
 import { isoDate, line } from '../../validation.ts'
 import { idOf } from '../accounts/routes.ts'
-import { CATEGORIES, deleteTarget, importSnapshot, listSnapshots, listTargets, setTarget, territoryOverview, type Period } from './service.ts'
+import { accessibleTerritories, assertTerritoryAccess, CATEGORIES, deleteTarget, importSnapshot, listSnapshots, listTargets, setTarget, territoryFollowUps, territoryOverview, type Period } from './service.ts'
 
 const PERIODS = ['Q1', 'Q2', 'Q3', 'Q4', 'FY'] as const
 const territory = z.string().regex(/^TL[1-3]$/)
@@ -22,6 +22,7 @@ const pct = z.number().min(0).max(1000).nullable()
 const overviewQuery = z.object({
   year: z.coerce.number().int().min(2000).max(2100),
   period: z.enum(PERIODS).default('FY'),
+  territory: territory.optional(),
 })
 const targetBody = z.strictObject({
   year: z.number().int().min(2000).max(2100),
@@ -55,7 +56,23 @@ export function territoryRoutes(db: Db, config: Config): Router {
     const actor = actorOf(req)
     if (actor.caps.accountsRead === 'none') throw forbidden()
     const q = parse(overviewQuery, req.query)
+    // A dashboard for one territory is refused outright where the person has no access to it.
+    if (q.territory) await assertTerritoryAccess(db, actor, q.territory)
     res.json(await territoryOverview(db, actor, q.year, q.period as Period, todayIn(config.COMPANY_TIMEZONE, new Date())))
+  })
+
+  // The territories this person may open, for the sidebar and the landing page.
+  router.get('/access', async (req, res) => {
+    const actor = actorOf(req)
+    if (actor.caps.accountsRead === 'none') throw forbidden()
+    res.json({ territories: await accessibleTerritories(db, actor) })
+  })
+
+  router.get('/follow-ups', async (req, res) => {
+    const actor = actorOf(req)
+    if (actor.caps.accountsRead === 'none') throw forbidden()
+    const { territory: id } = parse(z.object({ territory }), req.query)
+    res.json(await territoryFollowUps(db, actor, id, todayIn(config.COMPANY_TIMEZONE, new Date())))
   })
 
   router.get('/snapshot', async (req, res) => {

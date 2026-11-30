@@ -51,7 +51,19 @@ export interface TerritoryOverview {
 }
 
 export const overviewApi = {
-  get: (year: number, period: Period) => get<TerritoryOverview>(`/territory/overview${qs({ year, period })}`),
+  get: (year: number, period: Period, territory?: string) => get<TerritoryOverview>(`/territory/overview${qs({ year, period, territory })}`),
+  access: () => get<{ territories: { id: string; name: string; provisional: boolean }[] }>('/territory/access'),
+  followUps: (territory: string) => get<{ items: FollowUpItem[]; total: number }>(`/territory/follow-ups${qs({ territory })}`),
+}
+
+export interface FollowUpItem {
+  id: string
+  subject: string
+  dueOn: string
+  group: 'overdue' | 'today' | 'upcoming'
+  owner: { id: string; name: string }
+  account: { id: string; name: string }
+  pursuit: { id: string; name: string } | null
 }
 
 /** The report for a selection: the company rollup for nationwide, or one territory. */
@@ -72,10 +84,10 @@ export function liveValues(o: TerritoryOverview, metric: 'booked' | 'pipeline'):
 }
 
 /** The tracker, filtered to a territory, year and optionally a stage or a sort. Territory-wide when no selection. */
-export function trackerHref(selection: Selection, year: number, extra: { stageId?: string; sort?: string } = {}): string {
+export function trackerHref(selection: Selection, year: number | null, extra: { stageId?: string; sort?: string } = {}): string {
   const p = new URLSearchParams()
   if (selection !== 'all') p.set('territory', selection)
-  p.set('year', String(year))
+  if (year !== null) p.set('year', String(year))
   if (extra.stageId) p.set('stage', extra.stageId)
   if (extra.sort) p.set('sort', extra.sort)
   return `#/pursuits?${p.toString()}`

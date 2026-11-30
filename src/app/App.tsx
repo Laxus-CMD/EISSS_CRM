@@ -1,4 +1,4 @@
-import { canSeeOperations, canSeeTerritory, type Capabilities } from '@shared/access'
+import { canSeeOperations, type Capabilities } from '@shared/access'
 import { BookOpen, Briefcase, Columns3, Crosshair, House, Map as MapIcon, Package, ShieldCheck, Target, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
@@ -25,12 +25,15 @@ import { useApplyTheme } from '@/store/useThemeStore'
 
 // The map and its geometry load only when this page is opened.
 const TerritoryPage = lazy(() => import('@/features/territory/TerritoryPage'))
+import { TerritorySubnav } from '@/features/territory/TerritorySubnav'
 const PursuitsPage = lazy(() => import('@/features/pursuits/PursuitsPage'))
 
 interface PageDef extends MenuItem {
   /** Whether the menu shows it. The API refuses anyone else anyway. */
   allowed: (c: Capabilities) => boolean
   render: (route: Route) => React.JSX.Element
+  /** The list shown under the item in the sidebar. */
+  subnav?: (route: Route) => React.JSX.Element
 }
 
 const PAGE_DEFS: PageDef[] = [
@@ -56,14 +59,16 @@ const PAGE_DEFS: PageDef[] = [
   { page: 'operations', label: 'Operations', short: 'Ops', icon: Package, group: 'workspace', allowed: canSeeOperations, render: (r) => <OperationsPage route={r} /> },
   {
     page: 'territory',
-    label: 'Territory Intelligence',
+    label: 'Territories',
     short: 'Map',
     icon: MapIcon,
     group: 'workspace',
-    // Company-wide sales figures: territoryRead, which only counts together with reading every account.
-    allowed: canSeeTerritory,
+    // Anyone who reads accounts may open it: the server limits each dashboard to the territories and customers they may read.
+    // Targets and the historical snapshot stay with company-wide reporting roles (territoryRead).
+    allowed: (c) => c.accountsRead !== 'none',
+    subnav: (r) => <TerritorySubnav route={r} />,
     render: (r) => (
-      <Suspense fallback={<Loading label="Loading Territory Intelligence" />}>
+      <Suspense fallback={<Loading label="Loading Territories" />}>
         <TerritoryPage route={r} />
       </Suspense>
     ),
@@ -108,7 +113,7 @@ export default function App() {
 
   return (
     <div className={cn('grid min-h-svh grid-cols-[minmax(0,1fr)] transition-[grid-template-columns] duration-[var(--dur-panel)] ease-[var(--ease-out)]', collapsed ? 'lg:grid-cols-[64px_minmax(0,1fr)]' : 'lg:grid-cols-[232px_minmax(0,1fr)]')}>
-      <Sidebar page={page} menu={pages} search={<SearchBox />} account={<AccountControls />} />
+      <Sidebar page={page} menu={pages.map((p) => ({ ...p, sub: p.subnav?.(route) }))} search={<SearchBox />} account={<AccountControls />} />
       <main className="min-w-0 px-4 pt-5 pb-[calc(88px+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pt-0 lg:pb-10">
         <AppHeader group={current.group} label={current.label} />
         <div key={page} className="w-full animate-[fade-in_var(--dur-page)_var(--ease-out)]">

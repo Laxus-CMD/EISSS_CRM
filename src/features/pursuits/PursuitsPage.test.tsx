@@ -240,6 +240,22 @@ describe('Sales Pursuits', () => {
     await waitFor(() => expect(calls.find((c) => c.path === `/pursuits/${ID1}/activities`)?.body).toEqual({ kind: 'task', subject: 'Send the drawings', notes: null, dueOn: '2026-12-10' }))
   })
 
+  it('keeps a territory chosen elsewhere across the board and the table, and asks the server for it each time', async () => {
+    const asked: string[] = []
+    api(['sales_rep'], { 'GET /pursuits': (_b, url) => { asked.push(url.search); return { json: LIST } } })
+    window.location.hash = '#/pursuits?territory=TL2'
+    render(<App />)
+    await screen.findByRole('region', { name: 'Sales Lead stage' })
+    expect(asked.at(-1)).toContain('territory=TL2')
+    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    await waitFor(() => expect(window.location.hash).toContain('view=table'))
+    expect(window.location.hash).toContain('territory=TL2')
+    expect(asked.at(-1)).toContain('territory=TL2')
+    await userEvent.click(screen.getByRole('tab', { name: 'Board' }))
+    await waitFor(() => expect(window.location.hash).not.toContain('view=table'))
+    expect(window.location.hash).toContain('territory=TL2')
+  })
+
   it('offers no move, post or edit to someone who may only read the pursuit', async () => {
     api(['leadership'], { 'GET /pursuits': () => ({ json: { ...LIST, pursuits: LIST.pursuits.map((p) => ({ ...p, canEdit: false })) } }), 'GET /pursuits/:id': () => ({ json: { ...DETAIL, deal: { ...DETAIL.deal, canEdit: false } } }) })
     render(<App />)

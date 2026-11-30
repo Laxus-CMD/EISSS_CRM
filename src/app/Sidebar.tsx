@@ -1,6 +1,6 @@
 // Adapted from College Hub (MIT). See THIRD_PARTY_NOTICES.md.
-import { Boxes, Search } from 'lucide-react'
-import { useEffect, type ComponentType, type ReactNode } from 'react'
+import { Boxes, ChevronRight, Search } from 'lucide-react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { SaveStatusLine } from '@/app/SaveStatusLine'
 import { GROUPS, SIDEBAR_ID } from '@/app/shell'
 import { SEARCH_INPUT_ID } from '@/app/SearchBox'
@@ -16,6 +16,8 @@ export interface MenuItem {
   icon: ComponentType<{ className?: string }>
   /** Workspace holds the daily work; System holds administration. */
   group: 'workspace' | 'system'
+  /** A list shown under the item on the desktop sidebar, such as the territories under Territories. */
+  sub?: ReactNode
 }
 
 
@@ -27,6 +29,8 @@ export interface MenuItem {
 export function Sidebar({ page, menu, search, account }: { page: Page; menu: MenuItem[]; search?: ReactNode; account?: ReactNode }) {
   const collapsed = useSidebarStore((s) => s.collapsed)
   const setCollapsed = useSidebarStore((s) => s.setCollapsed)
+  // Which lists under an item the person has opened or closed. Until they choose, the one for the current page is open.
+  const [openSub, setOpenSub] = useState<Record<string, boolean>>({})
 
   // The "/" shortcut opens a collapsed sidebar so the search box it focuses is visible.
   useEffect(() => {
@@ -78,10 +82,11 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
             <div key={g.id} className="lg:mb-4 max-lg:contents">
               <h2 className="mb-1 px-2.5 text-[12px] font-medium text-faint max-lg:sr-only lg:group-data-[collapsed=true]/side:sr-only">{g.label}</h2>
               <ul className="m-0 flex list-none p-0 max-lg:contents lg:flex-col lg:gap-0.5">
-                {items.map(({ page: p, label, short, icon: Icon }) => {
+                {items.map(({ page: p, label, short, icon: Icon, sub }) => {
                   const active = page === p
+                  const subOpen = openSub[p] ?? active
                   return (
-                    <li key={p} className="max-lg:min-w-0 max-lg:flex-1">
+                    <li key={p} className="relative max-lg:min-w-0 max-lg:flex-1">
                       <a
                         href={routeHref({ page: p })}
                         title={label}
@@ -102,6 +107,20 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
                         <span className="max-w-full truncate max-lg:text-[9px] max-lg:tracking-tight lg:hidden">{short}</span>
                         <span className="truncate max-lg:hidden lg:group-data-[collapsed=true]/side:sr-only">{label}</span>
                       </a>
+                      {sub ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-expanded={subOpen}
+                            aria-label={`${subOpen ? 'Collapse' : 'Expand'} ${label}`}
+                            onClick={() => setOpenSub((cur) => ({ ...cur, [p]: !subOpen }))}
+                            className="absolute top-1 right-1 grid size-6 cursor-pointer place-items-center rounded-md text-faint hover:bg-side-hover hover:text-ink max-lg:hidden lg:group-data-[collapsed=true]/side:hidden"
+                          >
+                            <ChevronRight className={cn('size-3.5 transition-transform duration-150', subOpen && 'rotate-90')} aria-hidden="true" />
+                          </button>
+                          {subOpen ? <div className="max-lg:hidden lg:group-data-[collapsed=true]/side:hidden">{sub}</div> : null}
+                        </>
+                      ) : null}
                     </li>
                   )
                 })}
