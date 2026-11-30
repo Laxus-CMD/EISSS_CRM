@@ -294,7 +294,7 @@ export async function pursuitStageTotals(t: Queryable, actor: Actor, f: PursuitF
 
 export interface ThreadEntry {
   id: string
-  kind: 'post' | 'stage_change'
+  kind: 'post' | 'stage_change' | 'system'
   body: string | null
   actor: { id: string; name: string }
   fromStage: { id: string; name: string } | null
@@ -304,7 +304,7 @@ export interface ThreadEntry {
 
 interface ThreadRow {
   id: string
-  kind: 'post' | 'stage_change'
+  kind: 'post' | 'stage_change' | 'system'
   body: string | null
   actor_id: string
   actor_name: string

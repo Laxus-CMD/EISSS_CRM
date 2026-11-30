@@ -4,8 +4,10 @@ import { forbidden, HttpError, notFound } from '../../http.ts'
 import type { Actor } from '../../sessions.ts'
 import { assertOwnerAllowed, createAccount, requireEditableAccount, type AccountInput } from '../accounts/service.ts'
 import { audit } from '../audit/audit.ts'
-import { createContact } from '../contacts/service.ts'
+import { createContact, getContact } from '../contacts/service.ts'
 import { createDeal } from '../deals/service.ts'
+import { setAccountRegion } from '../pursuits/regions.ts'
+import { addSystemEntry } from '../pursuits/events.ts'
 import { conflict, setClause } from '../versioned.ts'
 
 /**
@@ -234,6 +236,12 @@ export interface ConvertInput {
   /** A new account from the lead's company, or one the actor can already edit. */
   account: { mode: 'new'; name: string; isCustomer: boolean; isSupplier: boolean } | { mode: 'existing'; accountId: string }
   createContact: boolean
+  /** An existing contact on the chosen account, instead of creating one from the lead. */
+  contactId?: string | null
+  /** For a new account: where it is, which gives its territory. */
+  regionId?: string | null
+  /** Chosen by the screen once per attempt. A repeat of the same id after success returns the first result. */
+  requestId?: string | null
   deal: { name: string; stageId: string; amountMinor: number | null; expectedCloseOn: string | null } | null
 }
 
@@ -242,14 +250,23 @@ export interface ConvertInput {
  * including the lead's own status change, commits together or not at all. A second convert from
  * the same version (a double click or a retry) gets a conflict and creates nothing.
  */
+async function converted(t: Queryable, actor: Actor, id: string, replayed: boolean) {
+  const lead = await getLead(t, actor, id)
+  return { lead, accountId: lead.converted!.accountId, contactId: lead.converted!.contactId, dealId: lead.converted!.dealId, replayed }
+}
+
 export async function convertLead(t: Queryable, actor: Actor, id: string, input: ConvertInput, ip?: string) {
   const lead = await getLead(t, actor, id)
-  if (lead.status === 'converted') throw conflict(lead, 'lead')
+  if (lead.status === 'converted') return replayOrConflict(t, actor, lead, input)
   if (lead.archivedAt) throw new HttpError(400, 'Restore the lead before converting it.')
   if (!lead.canEdit) throw forbidden()
   // Claim the lead first, so a parallel convert stops here before it creates anything.
   const claimed = await t.query('UPDATE leads SET version = version + 1, updated_at = now() WHERE id = $1 AND version = $2 RETURNING id', [id, input.version])
-  if (!claimed.rows[0]) throw conflict(await getLead(t, actor, id), 'lead')
+  if (!claimed.rows[0]) {
+    const now = await getLead(t, actor, id)
+    if (now.status === 'converted') return replayOrConflict(t, actor, now, input)
+    throw conflict(now, 'lead')
+  }
 
   let accountId: string
   if (input.account.mode === 'existing') {
@@ -267,21 +284,35 @@ export async function convertLead(t: Queryable, actor: Actor, id: string, input:
       website: null,
       notes: lead.source ? `From lead (source: ${lead.source}).` : 'From a lead.',
     }
-    accountId = (await createAccount(t, actor, account, ip)).id
+    const created = await createAccount(t, actor, account, ip)
+    accountId = created.id
+    if (input.regionId) await setAccountRegion(t, actor, accountId, created.version, input.regionId, ip)
   }
-  const contactId = input.createContact
-    ? (await createContact(t, actor, { accountId, fullName: lead.fullName, jobTitle: lead.jobTitle, email: lead.email, phone: lead.phone }, ip)).id
-    : null
+  let contactId: string | null = null
+  if (input.contactId) {
+    const c = await getContact(t, actor, input.contactId)
+    if (c.account.id !== accountId) throw new HttpError(400, 'Check the highlighted fields.', { fields: { contactId: 'That contact is on another account.' } })
+    contactId = c.id
+  } else if (input.createContact) {
+    contactId = (await createContact(t, actor, { accountId, fullName: lead.fullName, jobTitle: lead.jobTitle, email: lead.email, phone: lead.phone }, ip)).id
+  }
   const dealId = input.deal
     ? (await createDeal(t, actor, { accountId, ownerId: lead.owner.id, ...input.deal, lostReason: null, sourceLeadId: id }, ip)).id
     : null
+  if (dealId) await addSystemEntry(t, dealId, actor.userId, 'Converted from a lead.')
 
+  try {
   await t.query(
-    `UPDATE leads SET status = 'converted', converted_at = now(), converted_account_id = $2, converted_contact_id = $3, converted_deal_id = $4,
-            disqualify_reason = NULL
+    `UPDATE leads SET status = 'converted', converted_at = now(), converted_by = $5, convert_request_id = $6,
+            converted_account_id = $2, converted_contact_id = $3, converted_deal_id = $4, disqualify_reason = NULL
       WHERE id = $1`,
-    [id, accountId, contactId, dealId],
+    [id, accountId, contactId, dealId, actor.userId, input.requestId ?? null],
   )
+  } catch (err) {
+    // The same request id on another lead: never reuse an id for a different conversion.
+    if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'That request id was already used for another conversion.')
+    throw err
+  }
   await audit(t, {
     action: 'lead.converted',
     actorId: actor.userId,
@@ -290,5 +321,14 @@ export async function convertLead(t: Queryable, actor: Actor, id: string, input:
     changes: { status: [lead.status, 'converted'], accountId: [null, accountId], contactId: [null, contactId], dealId: [null, dealId] },
     ip,
   })
-  return { lead: await getLead(t, actor, id), accountId, contactId, dealId }
+  return { lead: await getLead(t, actor, id), accountId, contactId, dealId, replayed: false }
+}
+
+/** The same request repeated after success gets the first answer; anything else on a converted lead is a conflict. */
+async function replayOrConflict(t: Queryable, actor: Actor, lead: { id: string }, input: ConvertInput) {
+  if (input.requestId) {
+    const { rows } = await t.query<{ same: boolean }>('SELECT (convert_request_id = $2 AND converted_by = $3) AS same FROM leads WHERE id = $1', [lead.id, input.requestId, actor.userId])
+    if (rows[0]?.same) return converted(t, actor, lead.id, true)
+  }
+  throw conflict(await getLead(t, actor, lead.id), 'lead')
 }

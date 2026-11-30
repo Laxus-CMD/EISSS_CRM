@@ -51,7 +51,7 @@ export interface PursuitList {
 
 export interface ThreadEntry {
   id: string
-  kind: 'post' | 'stage_change'
+  kind: 'post' | 'stage_change' | 'system'
   body: string | null
   actor: { id: string; name: string }
   fromStage: { id: string; name: string } | null

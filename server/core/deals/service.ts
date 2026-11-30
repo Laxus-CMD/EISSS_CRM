@@ -6,6 +6,7 @@ import type { Actor } from '../../sessions.ts'
 import { assertOwnerAllowed, requireEditableAccount } from '../accounts/service.ts'
 import { audit } from '../audit/audit.ts'
 import { conflict, setClause } from '../versioned.ts'
+import { assertMoveAllowed } from './moves.ts'
 import type { StageKind } from './stages.ts'
 
 /**
@@ -196,6 +197,8 @@ export async function createDeal(t: Queryable, actor: Actor, input: DealInput, i
   const ownerId = input.ownerId ?? actor.userId
   await assertOwnerAllowed(t, actor, ownerId, actor.caps.accountsWrite)
   const kind = await stageKind(t, input.stageId)
+  // A new pursuit meets the same entry rules as a move into that stage.
+  await assertMoveAllowed(t, null, input.stageId)
   const { rows } = await t.query<{ id: string }>(
     `INSERT INTO deals (account_id, name, owner_id, stage_id, amount_minor, expected_close_on, closed_at, lost_reason, source_lead_id, created_by, winnability)
      VALUES ($1, $2, $3, $4, $5, $6, ${kind === 'open' ? 'NULL' : 'now()'}, $7, $8, $9, $10) RETURNING id`,
@@ -234,6 +237,7 @@ export async function updateDeal(t: Queryable, actor: Actor, id: string, version
   if (patch.ownerId && patch.ownerId !== before.owner.id) await assertOwnerAllowed(t, actor, patch.ownerId, actor.caps.accountsWrite)
   const kind = patch.stageId ? await stageKind(t, patch.stageId) : before.stage.kind
   const closing = patch.stageId !== undefined && patch.stageId !== before.stage.id
+  if (closing) await assertMoveAllowed(t, before, patch.stageId!)
   const extra = closing ? (kind === 'open' ? ', closed_at = NULL' : ', closed_at = now()') : ''
   const fields = { ...patch }
   delete fields.sourceLeadId

@@ -5,6 +5,7 @@ import type { Db } from '../../db.ts'
 import { actorOf, forbidden, parse } from '../../http.ts'
 import { amountMinor, likePattern, line, uuid } from '../../validation.ts'
 import { idOf } from '../accounts/routes.ts'
+import { updateDeal } from '../deals/service.ts'
 import { DISCIPLINES, getPursuit, listPursuits, listThread, loadRules, postThread, pursuitStageTotals, replaceLines, type PursuitFilter } from './service.ts'
 import { listTerritories } from './regions.ts'
 
@@ -96,6 +97,14 @@ export function pursuitRoutes(db: Db, config: Config): Router {
     const id = idOf(req.params.id, 'pursuit')
     const { lines } = parse(linesBody, req.body)
     res.json({ lines: await db.tx((t) => replaceLines(t, actorOf(req), id, lines, req.ip)) })
+  })
+
+  // The board's drag and drop and the keyboard and touch control both come here. The same checks as
+  // any other stage change apply (they live in updateDeal), and a refusal changes nothing.
+  router.post('/:id/move', async (req, res) => {
+    const id = idOf(req.params.id, 'pursuit')
+    const { toStageId, version } = parse(z.strictObject({ toStageId: uuid, version: z.number().int().min(1) }), req.body)
+    res.json({ deal: await db.tx((t) => updateDeal(t, actorOf(req), id, version, { stageId: toStageId }, req.ip)) })
   })
 
   router.get('/:id/thread', async (req, res) => {

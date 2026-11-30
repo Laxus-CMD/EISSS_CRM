@@ -41,6 +41,9 @@ const convertBody = z.strictObject({
     z.strictObject({ mode: z.literal('existing'), accountId: uuid }),
   ]),
   createContact: z.boolean(),
+  contactId: uuid.nullable().optional(),
+  regionId: uuid.nullable().optional(),
+  requestId: uuid.nullable().optional(),
   deal: z
     .strictObject({
       name: line(160, 'Name').min(1, 'Name the deal.'),
