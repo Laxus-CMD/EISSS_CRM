@@ -21,7 +21,7 @@ The map is plain SVG with a CSS camera: three shapes need nothing heavier. MapLi
 ## Open decisions (need the owner)
 
 1. **Where the real snapshot lives.** Recommended: a reporting-snapshot table (period, territory, target, actual, reported %, source, who and when) with a migration, an import limited to leadership or admin, and a read endpoint behind a capability, with audit entries. Until then the real build shows "not connected".
-2. **Who may see it.** For now the page is offered to roles that read every account (`accountsRead` is `all`). A dedicated capability (for example `territoryRead`) changes `shared/access.ts` and the server.
+2. **Who may see it.** The page needs the new `territoryRead` capability together with reading every account (`canSeeTerritory`). By default that is director, finance approver and leadership; admin may set targets (`targetsWrite`) but reads nothing. These defaults are proposals for the owner to confirm (decision D8 in sales-pursuits-plan.md).
 3. **The company's territory definition**, especially the six provinces above.
 4. **Territory on records.** Territory-level pipeline, receivables and accounts need a territory on accounts (or a province or city), by migration, plus the same row scope as today: no total may cross what the person may read.
 5. **A reported attainment that does not match its rounded figures.** In the supplied slide one territory reports an attainment that its own rounded target and actual do not reproduce. The page shows the reported figure with a flag for checking; confirm that is how it should read. (The figures themselves are kept out of this repository.)

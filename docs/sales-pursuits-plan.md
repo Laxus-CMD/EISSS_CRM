@@ -41,6 +41,21 @@ A working view under CRM: **Sales Lead → Budgetary → RFQ → PO**, as a boar
 
 **Blocker for live reporting:** the annual and quarterly territory targets and the company category targets (Product / Project, Services, Trading) were described as supplied earlier, but they were not received in the working session, so none is stored or assumed. The storage and the logic can ship empty. No live quota progress is valid until the owner supplies the figures through the approved private store.
 
+## Progress
+
+- **Phase A (data and access model): built and verified, committed.** Migrations 019 to 022, the territoryRead and targetsWrite capabilities, the deal service now naming the actor for stage moves, 33 database tests. CRA: pass with warnings, nothing blocking. Verified sequentially with one worker: typecheck, lint, builds and every test slice exit 0 (62 files, 996 tests). Not run: the Postgres-backed mode (test:pg), which needs a PostgreSQL server.
+- **Not done in phase A, on purpose:** the live stages are not renamed (decision D1); no route reads targets, snapshots or the booking views; quota category and region are not yet writable through the API; no account has a region.
+
+## Carried into phase B and C (from the phase A review)
+
+1. **Confirmed orders with no customer PO are never booked, and their PO is frozen.** The view sales_confirmed_without_po lists them with amounts so the gap is visible. The owner must decide (D7): require a PO at confirm, or an audited one-time way to set it. Calendar quarters are assumed; confirm they are not fiscal.
+2. Use count(DISTINCT order_id) with sales_booked: it returns a row per order and category.
+3. Return customer_po_date with to_char, as the deal service does, so the driver cannot shift the day.
+4. Confirm sample data cannot enter booked totals (the view has no is_sample or archived-account filter).
+5. Targets are in centavos and snapshots in millions: convert explicitly in phase C. Add audit entries to every target and snapshot write.
+6. quota_category has no writer yet: copy it from the item onto the order line when the line is made.
+7. Server routes for territory data must re-check canSeeTerritory and the account row scope.
+
 ## Resume point
 
-Territory Intelligence is committed (`82fc8eb`). The next step is phase A, migration 019. Nothing of Sales Pursuits exists in the code yet.
+Phase A is committed. Next: phase B, the tracker and thread: server/core/pursuits (one list endpoint with combined filters, sort and group; a pursuit shown once however many lines match), the board, table and thread UI, the #/deals alias, demo parity. Stage rename waits for D1.

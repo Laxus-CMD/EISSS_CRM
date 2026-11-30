@@ -85,6 +85,15 @@ export interface Capabilities {
   purchasingApprove: boolean
   projectsRead: boolean
   projectsWrite: boolean
+  /**
+   * Company-wide sales reporting by territory: targets, booked sales and reporting snapshots. It has
+   * no scope of its own and works only together with accountsRead "all", so a total can never
+   * cover rows the person may not read. Someone with a narrower account scope sees only their own
+   * scope, labelled as such.
+   */
+  territoryRead: boolean
+  /** Set sales targets and import reporting snapshots. Never reads them: that is territoryRead. */
+  targetsWrite: boolean
 }
 
 /** The Phase 4 flags. Each is a plain boolean that adds up by "any role gives it". */
@@ -92,6 +101,12 @@ const OPERATIONS_FLAGS = [
   'itemsRead', 'itemsWrite', 'stockWrite', 'suppliersWrite', 'salesRead', 'salesWrite',
   'purchasingRead', 'purchasingWrite', 'purchasingApprove', 'projectsRead', 'projectsWrite',
 ] as const satisfies readonly (keyof Capabilities)[]
+
+/** The territory reporting flags. Plain booleans that add up by "any role gives it". */
+const REPORTING_FLAGS = ['territoryRead', 'targetsWrite'] as const satisfies readonly (keyof Capabilities)[]
+
+/** The Territory Intelligence page: territory reporting, over every account. */
+export const canSeeTerritory = (c: Capabilities) => c.territoryRead && c.accountsRead === 'all'
 
 /** Any operations read right. Shows the Operations page in the menu. */
 export const canSeeOperations = (c: Capabilities) => c.itemsRead || c.salesRead || c.purchasingRead || c.projectsRead || c.suppliersWrite
@@ -123,6 +138,8 @@ const NONE: Capabilities = {
   purchasingApprove: false,
   projectsRead: false,
   projectsWrite: false,
+  territoryRead: false,
+  targetsWrite: false,
 }
 
 /** What each role adds on its own. */
@@ -130,13 +147,13 @@ const GRANTS: Record<Role, Partial<Capabilities>> = {
   employee: {},
   sales_rep: { accountsRead: 'own', accountsWrite: 'own', receivablesRead: true, itemsRead: true, salesRead: true, salesWrite: true },
   sales_manager: { accountsRead: 'team', accountsWrite: 'team', accountsReassign: 'team', stagesManage: true, importScope: 'team', receivablesRead: true, itemsRead: true, salesRead: true, salesWrite: true },
-  director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, purchasingApprove: true, projectsRead: true },
+  director: { accountsRead: 'all', accountsReassign: 'all', stagesManage: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, purchasingApprove: true, projectsRead: true, territoryRead: true },
   finance_staff: { accountsRead: 'all', accountingRead: true, journalPost: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, projectsRead: true },
-  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true, accountingConfig: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, purchasingApprove: true, projectsRead: true },
+  finance_approver: { accountsRead: 'all', accountingRead: true, accountingClose: true, accountingConfig: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, purchasingApprove: true, projectsRead: true, territoryRead: true },
   operations: { accountsRead: 'all', itemsRead: true, itemsWrite: true, stockWrite: true, suppliersWrite: true, salesRead: true, purchasingRead: true, purchasingWrite: true, projectsRead: true, projectsWrite: true },
   hr: { employeesRead: 'all', employeesWrite: true },
-  leadership: { accountsRead: 'all', employeesRead: 'all', accountingRead: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, projectsRead: true },
-  admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true, stagesManage: true, importScope: 'all' },
+  leadership: { accountsRead: 'all', employeesRead: 'all', accountingRead: true, receivablesRead: true, itemsRead: true, salesRead: true, purchasingRead: true, projectsRead: true, territoryRead: true },
+  admin: { usersAdmin: true, auditRead: true, employeesRead: 'all', employeesLink: true, stagesManage: true, importScope: 'all', targetsWrite: true },
 }
 
 const EMPLOYEE_ORDER: EmployeeScope[] = ['self', 'tree', 'all']
@@ -167,6 +184,7 @@ export function capabilities(roles: readonly Role[], hasReports: boolean): Capab
     caps.accountingConfig ||= Boolean(g.accountingConfig)
     caps.receivablesRead ||= Boolean(g.receivablesRead)
     for (const k of OPERATIONS_FLAGS) caps[k] ||= Boolean(g[k])
+    for (const k of REPORTING_FLAGS) caps[k] ||= Boolean(g[k])
   }
   if (hasReports && caps.employeesRead === 'self') caps.employeesRead = 'tree'
   return caps

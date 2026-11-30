@@ -2,7 +2,7 @@
  * The demo's stand-in for the API. It answers the GET endpoints the screens call from the data in
  * data.ts, applies the same role rules (through shared/access.ts) and refuses every write.
  */
-import { capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
+import { canSeeTerritory, capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
 import { dueGroup, DUE_GROUPS, type DueGroup } from '@shared/due'
 import type { Item } from '@/features/operations/api'
 import { DEMO_TERRITORY_SNAPSHOTS } from './territory'
@@ -122,7 +122,7 @@ export function createHandler(demo: Demo = buildDemo()) {
       return ok({ contacts: page(rows, q, 200), total: rows.length })
     }
     if (path === '/territory/snapshot') {
-      if (caps.accountsRead !== 'all') return denied
+      if (!canSeeTerritory(caps)) return denied
       return ok(DEMO_TERRITORY_SNAPSHOTS)
     }
     if (path === '/stages') {

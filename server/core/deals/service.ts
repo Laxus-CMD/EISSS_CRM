@@ -237,6 +237,9 @@ export async function updateDeal(t: Queryable, actor: Actor, id: string, version
     if (closing && before.lostReason !== null) fields.lostReason = null
   }
   const { sql, params } = setClause(fields, COLUMNS)
+  // The database logs a stage change in the pursuit thread itself, and needs to know who made it.
+  // The setting lasts for this transaction only.
+  await t.query(`SELECT set_config('app.actor_id', $1, true)`, [actor.userId])
   const { rows } = await t.query(`UPDATE deals SET ${sql}${extra} WHERE id = $1 AND version = $2 RETURNING id`, [id, version, ...params])
   if (!rows[0]) throw conflict(await getDeal(t, actor, id), 'deal')
   if (patch.accountId && patch.accountId !== before.account.id) {

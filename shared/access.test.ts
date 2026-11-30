@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canSeeOperations, capabilities, ROLES } from './access.ts'
+import { canSeeOperations, canSeeTerritory, capabilities, ROLES } from './access.ts'
 
 describe('capabilities', () => {
   it('gives nothing beyond your own profile with no role', () => {
@@ -89,5 +89,31 @@ describe('Phase 4 operations capabilities', () => {
 
   it('never lets operations edit sales accounts', () => {
     expect(capabilities(['operations'], false)).toMatchObject({ accountsRead: 'all', accountsWrite: 'none', accountsReassign: 'none', suppliersWrite: true })
+  })
+})
+
+describe('territory reporting capabilities', () => {
+  it('gives territoryRead to the roles trusted with company-wide sales, and targetsWrite only to admin', () => {
+    const read = ROLES.filter((r) => capabilities([r], false).territoryRead)
+    expect(read).toEqual(['director', 'finance_approver', 'leadership'])
+    const write = ROLES.filter((r) => capabilities([r], false).targetsWrite)
+    expect(write).toEqual(['admin'])
+  })
+
+  it('gives nothing to nobody, and the flags add up across roles', () => {
+    expect(capabilities([], false)).toMatchObject({ territoryRead: false, targetsWrite: false })
+    expect(capabilities(['sales_rep', 'leadership'], false)).toMatchObject({ territoryRead: true, accountsRead: 'all' })
+  })
+
+  it('shows the territory page only where the figures can cover every account', () => {
+    // territoryRead without company-wide account reading is not enough: a total must not cross a scope.
+    expect(canSeeTerritory({ ...capabilities(['leadership'], false), accountsRead: 'own' })).toBe(false)
+    expect(canSeeTerritory(capabilities(['leadership'], false))).toBe(true)
+    expect(canSeeTerritory(capabilities(['director'], false))).toBe(true)
+    // Operations and finance staff read every account but are not given territory reporting.
+    expect(canSeeTerritory(capabilities(['operations'], false))).toBe(false)
+    expect(canSeeTerritory(capabilities(['finance_staff'], false))).toBe(false)
+    // Admin may set targets but reads no business data, so the page is not offered.
+    expect(canSeeTerritory(capabilities(['admin'], false))).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { canSeeOperations, type Capabilities } from '@shared/access'
+import { canSeeOperations, canSeeTerritory, type Capabilities } from '@shared/access'
 import { BookOpen, Briefcase, Columns3, House, Map as MapIcon, Package, ShieldCheck, Target, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
@@ -46,9 +46,8 @@ const PAGE_DEFS: PageDef[] = [
     short: 'Map',
     icon: MapIcon,
     group: 'workspace',
-    // Company-wide sales figures: for now, the roles that already read every account. A dedicated
-    // capability needs the owner's approval, because it changes shared/access.ts and the server.
-    allowed: (c) => c.accountsRead === 'all',
+    // Company-wide sales figures: territoryRead, which only counts together with reading every account.
+    allowed: canSeeTerritory,
     render: (r) => (
       <Suspense fallback={<Loading label="Loading Territory Intelligence" />}>
         <TerritoryPage route={r} />
