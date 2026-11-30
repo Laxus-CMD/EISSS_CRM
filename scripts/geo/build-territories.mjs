@@ -110,7 +110,7 @@ const generated = {
     sourceSha256: SOURCE_SHA256,
     sourceData: 'National Mapping and Resource Information Authority (NAMRIA), Philippine Statistics Authority (PSA), OCHA Philippines, 2020',
     licence: 'Creative Commons Attribution 3.0 Intergovernmental Organisations (CC BY 3.0 IGO)',
-    attribution: 'Boundaries: geoBoundaries (NAMRIA, PSA, OCHA), CC BY 3.0 IGO. Simplified and grouped by EISSS.',
+    attribution: 'Boundaries: geoBoundaries (NAMRIA, PSA, OCHA), CC BY 3.0 IGO. Simplified and grouped by LAXUS.',
     assignment: ASSIGNMENT_VERSION,
     assignmentNote: 'Philippine Statistics Authority island groups. Not confirmed as the company definition of TL1, TL2 and TL3.',
     ambiguousProvinces: AMBIGUOUS,

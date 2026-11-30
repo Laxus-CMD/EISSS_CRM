@@ -48,12 +48,12 @@ export function documentsRouter(db: Db, config: Config): Router {
   router.get(collection + '/export', async (req, res) => {
     const q = parse(exportMany, req.query)
     const out = await db.tx(t => exportInvoices(t, actorOf(req), parse(documentId, req.params.entityId), q, q.format, req.ip))
-    send(res, out, q.format, 'eisss-invoices-export')
+    send(res, out, q.format, 'laxus-invoices-export')
   })
   router.get(collection + '/:id/export', async (req, res) => {
     const { format } = parse(exportOne, req.query)
     const out = await db.tx(t => exportInvoice(t, actorOf(req), parse(documentId, req.params.entityId), parse(documentId, req.params.id), format, req.ip))
-    send(res, out, format, 'eisss-invoice-export')
+    send(res, out, format, 'laxus-invoice-export')
   })
   router.get(collection + '/:id', async (req, res) => {
     res.json({ document: await documentDetail(db, actorOf(req), parse(documentId, req.params.entityId), parse(documentId, req.params.id)) })

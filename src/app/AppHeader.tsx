@@ -19,7 +19,7 @@ export function AppHeader({ group, label }: { group: MenuItem['group']; label: s
       </IconButton>
       <nav aria-label="Breadcrumb">
         <ol className="m-0 flex list-none items-center gap-2 p-0 text-[13px] text-faint">
-          <li>EISSS</li>
+          <li>LAXUS</li>
           <li aria-hidden="true">/</li>
           <li>{GROUPS.find((g) => g.id === group)?.label}</li>
           <li aria-hidden="true">/</li>

@@ -78,12 +78,12 @@ describe('JSON export', () => {
     const res = await raw(leader, `${docs}/${posted.id}/export`)
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^application\/json/)
-    expect(res.headers.get('content-disposition')).toBe('attachment; filename="eisss-invoice-export.json"')
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="laxus-invoice-export.json"')
     expect(res.headers.get('cache-control')).toMatch(/no-store/)
     const out = JSON.parse(res.text)
     expect(Object.keys(out).sort()).toEqual(['count', 'currency', 'documents', 'entity', 'format', 'notice', 'official', 'syntheticNotice'])
     expect(out).toMatchObject({
-      format: 'eisss-invoice-export-v0', official: false, notice: EXPORT_NOTICE, syntheticNotice: SYNTHETIC_NOTICE, currency: 'PHP', count: 1,
+      format: 'laxus-invoice-export-v0', official: false, notice: EXPORT_NOTICE, syntheticNotice: SYNTHETIC_NOTICE, currency: 'PHP', count: 1,
       entity: { id: entity, name: 'Synthetic export entity', isSample: true },
     })
     const [d] = out.documents
@@ -129,7 +129,7 @@ describe('CSV export', () => {
     const res = await raw(approver, `${docs}/${posted.id}/export?format=csv`)
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^text\/csv; charset=utf-8/)
-    expect(res.headers.get('content-disposition')).toBe('attachment; filename="eisss-invoice-export.csv"')
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="laxus-invoice-export.csv"')
     expect(res.text.startsWith('﻿notice,format,')).toBe(true)
     const rows = res.text.slice(1).split('\r\n')
     expect(rows.at(-1)).toBe('')
@@ -139,7 +139,7 @@ describe('CSV export', () => {
     expect(res.text).toContain(`"'@cmd, ""x"""`)
     expect(res.text.match(new RegExp(`${EXPORT_NOTICE.replace('.', '\\.')}`, 'g'))).toHaveLength(2)
     expect(res.text.match(new RegExp(SYNTHETIC_NOTICE.replace('.', '\\.').replace(',', ','), 'g'))).toHaveLength(2)
-    expect(res.text).toContain(',eisss-invoice-export-v0,false,')
+    expect(res.text).toContain(',laxus-invoice-export-v0,false,')
   })
 
   it('writes tiny and large amounts as exact pesos', () => {
@@ -174,7 +174,7 @@ describe('batch export', () => {
     const both = JSON.parse((await raw(staff, `${docs}/export`)).text)
     expect(both.documents.map((d: { number: string }) => d.number)).toEqual([second.number, voided.number, posted.number])
     const csv = await raw(staff, `${docs}/export?format=csv`)
-    expect(csv.headers.get('content-disposition')).toBe('attachment; filename="eisss-invoices-export.csv"')
+    expect(csv.headers.get('content-disposition')).toBe('attachment; filename="laxus-invoices-export.csv"')
     expect(csv.text.startsWith('﻿notice,')).toBe(true)
   })
 

@@ -15,7 +15,7 @@ import {
 } from '@/lib/themes'
 
 /** Must match the key read by the inline scripts in index.html. */
-export const THEME_STORAGE_KEY = 'eisss-crm.theme'
+export const THEME_STORAGE_KEY = 'laxus-crm.theme'
 
 interface ThemeState {
   family: ThemeFamily

@@ -49,10 +49,10 @@ function demoBoundary(demo: boolean): Plugin {
   }
 }
 
-// `npm run build:demo` runs this with --mode demo: a static site for GitHub Pages under /EISSS_CRM/.
+// `npm run build:demo` runs this with --mode demo: a static site for GitHub Pages under the repository path (DEMO_BASE, set by the Pages workflow)..
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), noSecrets(), demoBoundary(mode === 'demo')],
-  base: mode === 'demo' ? '/EISSS_CRM/' : '/',
+  base: mode === 'demo' ? (process.env.DEMO_BASE ?? '/') : '/',
   define: mode === 'demo' ? { 'import.meta.env.VITE_DEMO': JSON.stringify('true') } : {},
   // Source maps would publish the original code.
   build: { sourcemap: false, outDir: mode === 'demo' ? 'dist-demo' : 'dist' },

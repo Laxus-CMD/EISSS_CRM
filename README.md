@@ -1,4 +1,4 @@
-# EISSS CRM
+# LAXUS CRM
 
 One web app on one database for CRM, accounting, operations and HR. Data lives here and is edited here. It is not an integration dashboard.
 
@@ -21,7 +21,7 @@ One web app on one database for CRM, accounting, operations and HR. Data lives h
 
 ## Live demo
 
-A read-only demo build runs without a server on GitHub Pages, at `https://<user>.github.io/EISSS_CRM/` once Pages is switched on for the repository (Settings, Pages, source GitHub Actions). The browser answers the API itself from invented data, so nothing is stored or sent anywhere. Every write is refused with a note, and a bar at the top says so. The bar also switches role, to show what each role may see.
+A read-only demo build runs without a server on GitHub Pages, at `https://<user>.github.io/<repository>/` once Pages is switched on for the repository (Settings, Pages, source GitHub Actions). It opens on a sign-in screen with two accounts, `admin` and `demo` (a gate on a static site, not security; see docs/demo-sign-in.md). The browser answers the API itself from invented data, so nothing is stored or sent anywhere. Every write is refused with a note, and a bar at the top says so. The bar also switches role, to show what each role may see.
 
 To build and preview it locally:
 
@@ -87,7 +87,7 @@ cp .env.server.example .env.server.local
 
 Locally nothing needs installing. Leave `DATABASE_URL` unset and the API uses PGlite (Postgres compiled to WebAssembly) in `.data/pglite`. Delete that folder to start over. PGlite allows one process at a time, so stop `dev:api` before running a `db:*` command.
 
-To use a real Postgres instead, set `DATABASE_URL=postgres://user:password@localhost:5432/eisss_crm` in `.env.server.local`. PostgreSQL 15 or newer.
+To use a real Postgres instead, set `DATABASE_URL=postgres://user:password@localhost:5432/laxus_crm` in `.env.server.local`. PostgreSQL 15 or newer.
 
 ### 4. Migrations
 
@@ -109,18 +109,18 @@ This creates one fake user per role (plus a second rep in another team and a lea
 
 | Email | Roles |
 | --- | --- |
-| `employee@eisss.test` | Employee |
-| `sales.rep@eisss.test` | Sales rep |
-| `sales.rep.east@eisss.test` | Sales rep, in another team |
-| `sales.manager@eisss.test` | Sales manager |
-| `director@eisss.test` | Director |
-| `finance.staff@eisss.test` | Finance staff |
-| `finance.approver@eisss.test` | Finance approver |
-| `operations@eisss.test` | Operations |
-| `hr@eisss.test` | HR |
-| `leadership@eisss.test` | Leadership |
-| `admin@eisss.test` | Admin |
-| `former.rep@eisss.test` | Sales rep, marked inactive by HR, login still on |
+| `employee@laxus.test` | Employee |
+| `sales.rep@laxus.test` | Sales rep |
+| `sales.rep.east@laxus.test` | Sales rep, in another team |
+| `sales.manager@laxus.test` | Sales manager |
+| `director@laxus.test` | Director |
+| `finance.staff@laxus.test` | Finance staff |
+| `finance.approver@laxus.test` | Finance approver |
+| `operations@laxus.test` | Operations |
+| `hr@laxus.test` | HR |
+| `leadership@laxus.test` | Leadership |
+| `admin@laxus.test` | Admin |
+| `former.rep@laxus.test` | Sales rep, marked inactive by HR, login still on |
 
 For a real first admin, use `ADMIN_EMAIL=… ADMIN_NAME=… ADMIN_PASSWORD=… npm run db:create-admin`.
 

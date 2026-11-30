@@ -259,7 +259,7 @@ export function LocationsCard({ regions, id, name, year, period }: { regions: Re
         </div>
       )}
       <p className="text-xs text-faint">
-        {provisional ? 'Region boundaries are provisional and not confirmed as the EISSS sales boundary. ' : ''}A customer belongs to the region set on its account. Choose a region to open the pursuits tracker filtered to it.
+        {provisional ? 'Region boundaries are provisional and not confirmed as the LAXUS sales boundary. ' : ''}A customer belongs to the region set on its account. Choose a region to open the pursuits tracker filtered to it.
       </p>
     </Card>
   )

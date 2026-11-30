@@ -2,7 +2,7 @@
  * Which province belongs to which sales territory.
  *
  * This follows the Philippine Statistics Authority island-group convention (Luzon, Visayas,
- * Mindanao). It is NOT confirmed to be EISSS's own TL1/TL2/TL3 definition: the company has to
+ * Mindanao). It is NOT confirmed to be LAXUS's own TL1/TL2/TL3 definition: the company has to
  * confirm it. The provinces in AMBIGUOUS are assigned to Luzon by that convention, yet some are
  * Visayan by geography, so a different company boundary would move them.
  *

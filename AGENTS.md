@@ -1,4 +1,4 @@
-# EISSS CRM subagents
+# LAXUS CRM subagents
 
 - Use `architecture-strategy` before implementation when a design crosses application boundaries or needs a choice between approaches. Select Quick Assessment or Feature Strategy as appropriate. Reserve an Architecture Strategy Audit for an explicit request.
 - Use `code-reviewer` after substantive implementation or review fixes. Select Quick Review or Feature Review according to the scope and risk. Reserve an Architecture Audit for an explicit system-wide review request.
