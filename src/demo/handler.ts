@@ -5,6 +5,7 @@
 import { capabilities, ROLES, type Capabilities, type Role, type Scope } from '@shared/access'
 import { dueGroup, DUE_GROUPS, type DueGroup } from '@shared/due'
 import type { Item } from '@/features/operations/api'
+import { DEMO_TERRITORY_SNAPSHOTS } from './territory'
 import { addDays, buildDemo, DEMO_DATA_MARKER, TIME_ZONE, type Demo, type DemoDoc } from './data'
 
 export interface Answer { status: number; json: unknown }
@@ -119,6 +120,10 @@ export function createHandler(demo: Demo = buildDemo()) {
         .filter((c) => (flag(q, 'archived') ? c.archivedAt : !c.archivedAt))
         .map((c) => ({ ...c, canEdit: sees(write, accountOwner(c.account.id)) }))
       return ok({ contacts: page(rows, q, 200), total: rows.length })
+    }
+    if (path === '/territory/snapshot') {
+      if (caps.accountsRead !== 'all') return denied
+      return ok(DEMO_TERRITORY_SNAPSHOTS)
     }
     if (path === '/stages') {
       if (caps.accountsRead === 'none') return denied

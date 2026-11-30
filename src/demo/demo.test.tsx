@@ -47,7 +47,7 @@ async function walk(hash: string) {
 }
 
 describe('every page, for every role', () => {
-  const pages = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'admin']
+  const pages = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'territory', 'admin']
   for (const persona of PERSONAS) {
     it.each(pages)(`${persona.label}: #/%s`, async (page) => {
       session.persona = persona.id

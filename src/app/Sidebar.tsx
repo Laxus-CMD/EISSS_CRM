@@ -99,7 +99,7 @@ export function Sidebar({ page, menu, search, account }: { page: Page; menu: Men
                         )}
                       >
                         <Icon className="size-5 shrink-0 lg:size-4" />
-                        <span className="max-w-full truncate max-lg:text-[9.5px] lg:hidden">{short}</span>
+                        <span className="max-w-full truncate max-lg:text-[9px] max-lg:tracking-tight lg:hidden">{short}</span>
                         <span className="truncate max-lg:hidden lg:group-data-[collapsed=true]/side:sr-only">{label}</span>
                       </a>
                     </li>

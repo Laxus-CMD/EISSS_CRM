@@ -33,3 +33,7 @@ SOFTWARE.
 ## Geist and Geist Mono
 
 The latin variable subsets in src/assets/fonts are Geist and Geist Mono, Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font), under the SIL Open Font License 1.1 (https://openfontlicense.org).
+
+## geoBoundaries (Philippine province boundaries)
+
+The shapes of the three sales territories in src/features/territory/geo/territories.generated.ts are derived from geoBoundaries gbOpen, Philippines ADM2 (provinces), simplified. The underlying data are from the National Mapping and Resource Information Authority (NAMRIA), the Philippine Statistics Authority (PSA) and OCHA Philippines (2020), published under the Creative Commons Attribution 3.0 Intergovernmental Organisations licence (CC BY 3.0 IGO). The geometry was simplified, joined into three territories and projected by scripts/geo/build-territories.mjs. Source: https://www.geoboundaries.org and https://data.humdata.org/dataset/philippines-administrative-levels-0-to-3

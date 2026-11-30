@@ -1,6 +1,6 @@
 import { canSeeOperations, type Capabilities } from '@shared/access'
-import { BookOpen, Briefcase, Columns3, House, Package, ShieldCheck, Target, Users } from 'lucide-react'
-import { useEffect } from 'react'
+import { BookOpen, Briefcase, Columns3, House, Map as MapIcon, Package, ShieldCheck, Target, Users } from 'lucide-react'
+import { lazy, Suspense, useEffect } from 'react'
 import { AppearanceHost } from '@/app/AppearanceWindow'
 import OverviewPage from '@/app/OverviewPage'
 import { SearchBox } from '@/app/SearchBox'
@@ -23,6 +23,9 @@ import { useAuthStore } from '@/store/useAuthStore'
 import { useSidebarStore } from '@/store/useSidebarStore'
 import { useApplyTheme } from '@/store/useThemeStore'
 
+// The map and its geometry load only when this page is opened.
+const TerritoryPage = lazy(() => import('@/features/territory/TerritoryPage'))
+
 interface PageDef extends MenuItem {
   /** Whether the menu shows it. The API refuses anyone else anyway. */
   allowed: (c: Capabilities) => boolean
@@ -30,13 +33,28 @@ interface PageDef extends MenuItem {
 }
 
 const PAGE_DEFS: PageDef[] = [
-  { page: 'overview', label: 'Overview', short: 'Overview', icon: House, group: 'workspace', allowed: () => true, render: () => <OverviewPage /> },
+  { page: 'overview', label: 'Overview', short: 'Home', icon: House, group: 'workspace', allowed: () => true, render: () => <OverviewPage /> },
   { page: 'leads', label: 'Leads', short: 'Leads', icon: Target, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <LeadsPage route={r} /> },
   { page: 'deals', label: 'Pipeline', short: 'Deals', icon: Columns3, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: () => <PipelinePage /> },
   { page: 'accounts', label: 'Accounts', short: 'Accounts', icon: Briefcase, group: 'workspace', allowed: (c) => c.accountsRead !== 'none', render: (r) => <AccountsPage route={r} /> },
   { page: 'employees', label: 'Employees', short: 'People', icon: Users, group: 'workspace', allowed: () => true, render: (r) => <EmployeesPage route={r} /> },
   { page: 'accounting', label: 'Accounting', short: 'Books', icon: BookOpen, group: 'workspace', allowed: (c) => c.accountingRead, render: (r) => <AccountingPage route={r} /> },
   { page: 'operations', label: 'Operations', short: 'Ops', icon: Package, group: 'workspace', allowed: canSeeOperations, render: (r) => <OperationsPage route={r} /> },
+  {
+    page: 'territory',
+    label: 'Territory Intelligence',
+    short: 'Map',
+    icon: MapIcon,
+    group: 'workspace',
+    // Company-wide sales figures: for now, the roles that already read every account. A dedicated
+    // capability needs the owner's approval, because it changes shared/access.ts and the server.
+    allowed: (c) => c.accountsRead === 'all',
+    render: (r) => (
+      <Suspense fallback={<Loading label="Loading Territory Intelligence" />}>
+        <TerritoryPage route={r} />
+      </Suspense>
+    ),
+  },
   { page: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, group: 'system', allowed: (c) => c.usersAdmin, render: (r) => <AdminPage route={r} /> },
 ]
 

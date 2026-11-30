@@ -1,7 +1,7 @@
 // Adapted from College Hub (MIT). See THIRD_PARTY_NOTICES.md.
 import { useEffect, useState } from 'react'
 
-export const PAGES = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'admin'] as const
+export const PAGES = ['overview', 'leads', 'deals', 'accounts', 'employees', 'accounting', 'operations', 'territory', 'admin'] as const
 export type Page = (typeof PAGES)[number]
 
 /** Where the app is. Kept in the URL hash, so refresh, back and links all work. */
